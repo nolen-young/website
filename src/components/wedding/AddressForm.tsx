@@ -1,19 +1,16 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import confetti from "canvas-confetti";
 import {
   AlertCircle,
   CheckCircle2,
-  Heart,
   Loader2,
   Mail,
   MapPin,
   PencilLine,
   RotateCcw,
 } from "lucide-react";
-import { WEDDING_CONFIG } from "@/data/weddingConfig";
 import {
   findGuestByCode,
   formatGuestAddress,
@@ -423,8 +420,7 @@ export function AddressForm({
             Got it, {firstName.trim()}!
           </h2>
           <p className="text-sm text-[#2E3834] font-serif leading-relaxed max-w-md mx-auto">
-            We&apos;ve saved your mailing address for {WEDDING_CONFIG.couple.groom} &amp;{" "}
-            {WEDDING_CONFIG.couple.bride}&apos;s wedding invitations.
+            We&apos;ve saved your mailing address for Nolen &amp; Syrel&apos;s wedding invitations.
           </p>
 
           {!syncedToCloud && (
@@ -466,16 +462,6 @@ export function AddressForm({
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
             <span>Submit Another Household</span>
           </button>
-        </div>
-
-        <div className="text-center pt-2 border-t border-[#E2D9CE]">
-          <Link
-            href="/wedding"
-            className="inline-flex items-center space-x-1.5 text-xs font-semibold uppercase tracking-wider text-[#1B3B2B] hover:text-[#C87A68] transition-colors"
-          >
-            <Heart className="w-3.5 h-3.5 text-[#C87A68] fill-[#C87A68]" aria-hidden="true" />
-            <span>Visit Wedding Details</span>
-          </Link>
         </div>
       </div>
     );

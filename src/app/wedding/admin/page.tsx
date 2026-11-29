@@ -213,7 +213,7 @@ function AdminDashboardContent() {
 
   const handleCopyAddressLink = (code: string) => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const url = `${origin}/wedding/address?code=${encodeURIComponent(code)}`;
+    const url = `${origin}/?code=${encodeURIComponent(code)}`;
     navigator.clipboard.writeText(url);
     setCopiedAddressCode(code);
     setTimeout(() => setCopiedAddressCode(null), 2500);
@@ -221,7 +221,7 @@ function AdminDashboardContent() {
 
   const handleCopyAddressFormLink = () => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const url = `${origin}/wedding/address`;
+    const url = `${origin}/`;
     navigator.clipboard.writeText(url);
     setCopiedAddressFormLink(true);
     setTimeout(() => setCopiedAddressFormLink(false), 2500);

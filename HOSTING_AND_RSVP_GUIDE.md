@@ -300,11 +300,12 @@ You can generate individual personalized invitation URLs for your mail invitatio
 
 ---
 
-## 📬 Mailing Address Collection (`/wedding/address`)
+## 📬 Mailing Address Collection (`/` and `/wedding/address`)
 
 ### Shareable Link for Friends
-- **General Link (text to any friend)**: `https://nky.fyi/wedding/address`
-- **Optional Pre-filled Guest Link**: `https://nky.fyi/wedding/address?code=NOLEN-SYREL-001` (also available via the **Addr** button on `/wedding/admin`). You can copy the general link directly from the **Copy Address Form Link** button in `/wedding/admin`.
+- **General Link (text to any friend)**: `https://nky.fyi` (served at the site root; `/wedding/address` remains active as an alias).
+- **Optional Pre-filled Guest Link**: `https://nky.fyi/?code=NOLEN-SYREL-001` (also available via the **Addr** button on `/wedding/admin`). You can copy the general link directly from the **Copy Address Form Link** button in `/wedding/admin`.
+- **Unlisted Subsite**: `/wedding` is intentionally unlinked from `/` (and configured with `noindex, nofollow`) until the rest of the wedding site is ready—only people who enter `/wedding` directly can view it or navigate to `/wedding/admin`.
 
 ### How It Syncs With Your Existing `Guests` Sheet
 - **Automatic Header Migration**: On the next request, `Code.gs` automatically checks Row 1 of the `Guests` tab and adds columns **O–U** (`AddressLine1`, `AddressLine2`, `City`, `State`, `PostalCode`, `Country`, `FullAddress`) if they are not already present, without touching columns **A–N**.
