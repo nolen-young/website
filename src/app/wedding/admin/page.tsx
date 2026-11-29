@@ -22,16 +22,30 @@ import {
   RefreshCw,
   UserPlus,
   Plus,
+  MapPin,
 } from "lucide-react";
 import { Guest } from "@/data/guestList";
 import {
   fetchAdminGuests,
   addNewGuest,
+  formatGuestAddress,
   resetGuestListToDefault,
 } from "@/lib/rsvpService";
 
 const AUTH_KEY = "nolen_syrel_admin_auth_v1";
 const PIN_KEY = "nolen_syrel_admin_pin_v1";
+
+type GuestFilter =
+  | "all"
+  | "attending"
+  | "declined"
+  | "pending"
+  | "has_address"
+  | "needs_address";
+
+function csvCell(value?: string): string {
+  return `"${String(value || "").replace(/"/g, '""')}"`;
+}
 
 function AdminDashboardContent() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -42,9 +56,11 @@ function AdminDashboardContent() {
   const [dataSource, setDataSource] = useState<"cloud" | "local">("local");
 
   const [guests, setGuests] = useState<Guest[]>([]);
-  const [filter, setFilter] = useState<"all" | "attending" | "declined" | "pending">("all");
+  const [filter, setFilter] = useState<GuestFilter>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [copiedAddressCode, setCopiedAddressCode] = useState<string | null>(null);
+  const [copiedAddressFormLink, setCopiedAddressFormLink] = useState<boolean>(false);
 
   // Add Guest Modal / Form State
   const [showAddGuest, setShowAddGuest] = useState<boolean>(false);
@@ -53,6 +69,12 @@ function AdminDashboardContent() {
   const [newEmail, setNewEmail] = useState<string>("");
   const [newCode, setNewCode] = useState<string>("");
   const [newAllowedPlusOne, setNewAllowedPlusOne] = useState<boolean>(true);
+  const [newAddressLine1, setNewAddressLine1] = useState<string>("");
+  const [newAddressLine2, setNewAddressLine2] = useState<string>("");
+  const [newCity, setNewCity] = useState<string>("");
+  const [newState, setNewState] = useState<string>("");
+  const [newPostalCode, setNewPostalCode] = useState<string>("");
+  const [newCountry, setNewCountry] = useState<string>("United States");
   const [isAddingGuest, setIsAddingGuest] = useState<boolean>(false);
   const [addGuestError, setAddGuestError] = useState<string | null>(null);
 
@@ -62,9 +84,9 @@ function AdminDashboardContent() {
       const stored = sessionStorage.getItem(AUTH_KEY);
       const savedPin = sessionStorage.getItem(PIN_KEY) || "";
       if (stored === "true" && savedPin) {
-        setPasscode(savedPin);
         fetchAdminGuests(savedPin).then((res) => {
           if (res.authenticated) {
+            setPasscode(savedPin);
             setIsAuthenticated(true);
             setGuests(res.guests);
             setDataSource(res.source);
@@ -138,6 +160,10 @@ function AdminDashboardContent() {
     const savedPin =
       (typeof window !== "undefined" ? sessionStorage.getItem(PIN_KEY) : null) || passcode;
 
+    const hasNewAddress = Boolean(
+      newAddressLine1.trim() || newCity.trim() || newState.trim() || newPostalCode.trim()
+    );
+
     setIsAddingGuest(true);
     const res = await addNewGuest(savedPin, {
       firstName: newFirstName,
@@ -145,6 +171,16 @@ function AdminDashboardContent() {
       email: newEmail,
       allowedPlusOne: newAllowedPlusOne,
       code: newCode.trim() || undefined,
+      address: hasNewAddress
+        ? {
+            line1: newAddressLine1.trim(),
+            line2: newAddressLine2.trim() || undefined,
+            city: newCity.trim(),
+            state: newState.trim(),
+            postalCode: newPostalCode.trim(),
+            country: newCountry.trim() || "United States",
+          }
+        : undefined,
     });
     setIsAddingGuest(false);
 
@@ -155,6 +191,12 @@ function AdminDashboardContent() {
       setNewEmail("");
       setNewCode("");
       setNewAllowedPlusOne(true);
+      setNewAddressLine1("");
+      setNewAddressLine2("");
+      setNewCity("");
+      setNewState("");
+      setNewPostalCode("");
+      setNewCountry("United States");
       setShowAddGuest(false);
     } else {
       setAddGuestError(res.error || "Failed to add guest.");
@@ -163,10 +205,26 @@ function AdminDashboardContent() {
 
   const handleCopyLink = (code: string) => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const url = `${origin}/wedding/rsvp?code=${code}`;
+    const url = `${origin}/wedding/rsvp?code=${encodeURIComponent(code)}`;
     navigator.clipboard.writeText(url);
     setCopiedCode(code);
     setTimeout(() => setCopiedCode(null), 2500);
+  };
+
+  const handleCopyAddressLink = (code: string) => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const url = `${origin}/wedding/address?code=${encodeURIComponent(code)}`;
+    navigator.clipboard.writeText(url);
+    setCopiedAddressCode(code);
+    setTimeout(() => setCopiedAddressCode(null), 2500);
+  };
+
+  const handleCopyAddressFormLink = () => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const url = `${origin}/wedding/address`;
+    navigator.clipboard.writeText(url);
+    setCopiedAddressFormLink(true);
+    setTimeout(() => setCopiedAddressFormLink(false), 2500);
   };
 
   // PASSCODE LOCK SCREEN IF NOT AUTHENTICATED
@@ -248,6 +306,11 @@ function AdminDashboardContent() {
   const totalDeclinedCount = guests.filter((g) => g.rsvpSubmitted && !g.attending).length;
   const totalPendingCount = guests.filter((g) => !g.rsvpSubmitted).length;
 
+  const hasGuestAddress = (g: Guest) =>
+    Boolean(g.address && (g.address.line1?.trim() || g.address.formatted?.trim()));
+  const guestsWithAddressCount = guests.filter(hasGuestAddress).length;
+  const missingAddressCount = guests.length - guestsWithAddressCount;
+
   // Dietary restrictions list
   const dietaryAlerts: { name: string; note: string }[] = [];
   guests.forEach((g) => {
@@ -277,17 +340,44 @@ function AdminDashboardContent() {
         ? g.rsvpSubmitted && g.attending
         : filter === "declined"
         ? g.rsvpSubmitted && !g.attending
-        : !g.rsvpSubmitted;
+        : filter === "pending"
+        ? !g.rsvpSubmitted
+        : filter === "has_address"
+        ? hasGuestAddress(g)
+        : !hasGuestAddress(g);
 
     const query = searchQuery.toLowerCase().trim();
+    const formattedAddr = formatGuestAddress(g.address).toLowerCase();
     const nameMatch =
       !query ||
       `${g.firstName} ${g.lastName}`.toLowerCase().includes(query) ||
       g.code.toLowerCase().includes(query) ||
-      (g.email && g.email.toLowerCase().includes(query));
+      (g.email && g.email.toLowerCase().includes(query)) ||
+      (formattedAddr && formattedAddr.includes(query));
 
     return matchesFilter && nameMatch;
   });
+
+  const filterOptions: { key: GuestFilter; label: string; count: number }[] = [
+    { key: "all", label: "all", count: guests.length },
+    {
+      key: "attending",
+      label: "attending",
+      count: guests.filter((g) => g.rsvpSubmitted && g.attending).length,
+    },
+    {
+      key: "declined",
+      label: "declined",
+      count: guests.filter((g) => g.rsvpSubmitted && !g.attending).length,
+    },
+    {
+      key: "pending",
+      label: "pending",
+      count: guests.filter((g) => !g.rsvpSubmitted).length,
+    },
+    { key: "has_address", label: "Has Address", count: guestsWithAddressCount },
+    { key: "needs_address", label: "Needs Address", count: missingAddressCount },
+  ];
 
   // CSV Export
   const handleExportCsv = () => {
@@ -296,6 +386,13 @@ function AdminDashboardContent() {
       "First Name",
       "Last Name",
       "Email",
+      "Address Line 1",
+      "Address Line 2",
+      "City",
+      "State",
+      "Postal Code",
+      "Country",
+      "Full Address",
       "Status",
       "Attending",
       "Dietary Notes",
@@ -309,27 +406,32 @@ function AdminDashboardContent() {
     ];
 
     const rows = guests.map((g) => [
-      g.code,
-      g.firstName,
-      g.lastName,
-      g.email || "",
-      g.rsvpSubmitted ? "Responded" : "Pending",
-      g.attending ? "Yes" : g.rsvpSubmitted ? "No" : "",
-      `"${(g.dietaryRestrictions || "").replace(/"/g, '""')}"`,
-      g.allowedPlusOne ? "Yes" : "No",
-      g.plusOne?.attending ? "Yes" : "No",
-      g.plusOne?.firstName || "",
-      g.plusOne?.lastName || "",
-      `"${(g.plusOne?.dietaryRestrictions || "").replace(/"/g, '""')}"`,
-      `"${(g.message || "").replace(/"/g, '""')}"`,
-      g.updatedAt || "",
+      csvCell(g.code),
+      csvCell(g.firstName),
+      csvCell(g.lastName),
+      csvCell(g.email),
+      csvCell(g.address?.line1),
+      csvCell(g.address?.line2),
+      csvCell(g.address?.city),
+      csvCell(g.address?.state),
+      csvCell(g.address?.postalCode),
+      csvCell(g.address?.country),
+      csvCell(formatGuestAddress(g.address)),
+      csvCell(g.rsvpSubmitted ? "Responded" : "Pending"),
+      csvCell(g.attending ? "Yes" : g.rsvpSubmitted ? "No" : ""),
+      csvCell(g.dietaryRestrictions),
+      csvCell(g.allowedPlusOne ? "Yes" : "No"),
+      csvCell(g.plusOne?.attending ? "Yes" : "No"),
+      csvCell(g.plusOne?.firstName),
+      csvCell(g.plusOne?.lastName),
+      csvCell(g.plusOne?.dietaryRestrictions),
+      csvCell(g.message),
+      csvCell(g.updatedAt),
     ]);
 
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const csvBody = [headers.map(csvCell).join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const encodedUri = `data:text/csv;charset=utf-8,${encodeURIComponent(csvBody)}`;
 
-    const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
     link.setAttribute("download", `nolen-syrel-wedding-rsvps-${new Date().toISOString().slice(0, 10)}.csv`);
@@ -361,6 +463,24 @@ function AdminDashboardContent() {
 
           <div className="flex flex-wrap items-center gap-3">
             <button
+              type="button"
+              onClick={handleCopyAddressFormLink}
+              className="px-4 py-2.5 rounded-full bg-[#EBF2ED] hover:bg-[#DDE8E1] border border-[#38664F]/30 text-[#1B3B2B] text-xs font-semibold uppercase tracking-wider transition-colors flex items-center space-x-1.5 cursor-pointer"
+            >
+              {copiedAddressFormLink ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-[#1B3B2B]" />
+                  <span>Copied Address Link!</span>
+                </>
+              ) : (
+                <>
+                  <MapPin className="w-3.5 h-3.5 text-[#C87A68]" />
+                  <span>Copy Address Form Link</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowAddGuest(!showAddGuest)}
               className="px-5 py-2.5 rounded-full bg-[#C87A68] hover:bg-[#B26756] text-[#FFFFFF] font-semibold text-xs uppercase tracking-widest transition-colors flex items-center space-x-2 shadow cursor-pointer"
             >
@@ -368,6 +488,7 @@ function AdminDashboardContent() {
               <span>Add Guest</span>
             </button>
             <button
+              type="button"
               onClick={handleRefresh}
               disabled={isRefreshing}
               className="px-4 py-2.5 rounded-full bg-[#FFFFFF] hover:bg-[#F4EFEA] border border-[#E2D9CE] text-[#1B3B2B] text-xs font-semibold uppercase tracking-wider transition-colors flex items-center space-x-1.5 cursor-pointer disabled:opacity-60"
@@ -376,6 +497,7 @@ function AdminDashboardContent() {
               <span>{isRefreshing ? "Syncing..." : "Sync Sheet"}</span>
             </button>
             <button
+              type="button"
               onClick={handleExportCsv}
               className="px-5 py-2.5 rounded-full bg-[#1B3B2B] hover:bg-[#12281D] text-[#FDFBF7] font-semibold text-xs uppercase tracking-widest transition-colors flex items-center space-x-2 shadow cursor-pointer"
             >
@@ -383,6 +505,7 @@ function AdminDashboardContent() {
               <span>Export CSV</span>
             </button>
             <button
+              type="button"
               onClick={handleResetData}
               className="px-4 py-2.5 rounded-full bg-[#FFFFFF] hover:bg-[#F4EFEA] border border-[#E2D9CE] text-[#6B7C75] hover:text-[#1B3B2B] text-xs font-semibold uppercase tracking-wider transition-colors flex items-center space-x-1.5 cursor-pointer"
             >
@@ -390,6 +513,7 @@ function AdminDashboardContent() {
               <span>Reset Data</span>
             </button>
             <button
+              type="button"
               onClick={handleLogout}
               className="px-4 py-2.5 rounded-full bg-[#F9EBE8] hover:bg-[#E8B4A8] border border-[#E8B4A8] text-[#A65747] text-xs font-semibold uppercase tracking-wider transition-colors flex items-center space-x-1.5 cursor-pointer"
               title="Lock Admin Session"
@@ -411,6 +535,7 @@ function AdminDashboardContent() {
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setShowAddGuest(false)}
                 className="text-xs text-[#6B7C75] hover:text-[#1B3B2B] uppercase font-semibold cursor-pointer"
               >
@@ -464,6 +589,73 @@ function AdminDashboardContent() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 pt-2 border-t border-[#E2D9CE]/60">
+                <div className="space-y-1 lg:col-span-2">
+                  <label className="block text-xs font-semibold text-[#1B3B2B]">
+                    Street Address (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={newAddressLine1}
+                    onChange={(e) => setNewAddressLine1(e.target.value)}
+                    placeholder="123 Maple Ave"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FDFBF7] border border-[#E2D9CE] text-xs text-[#1B3B2B] focus:outline-none focus:border-[#C87A68]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#1B3B2B]">
+                    Apt / Unit (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={newAddressLine2}
+                    onChange={(e) => setNewAddressLine2(e.target.value)}
+                    placeholder="Apt 4B"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FDFBF7] border border-[#E2D9CE] text-xs text-[#1B3B2B] focus:outline-none focus:border-[#C87A68]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#1B3B2B]">City</label>
+                  <input
+                    type="text"
+                    value={newCity}
+                    onChange={(e) => setNewCity(e.target.value)}
+                    placeholder="Seattle"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FDFBF7] border border-[#E2D9CE] text-xs text-[#1B3B2B] focus:outline-none focus:border-[#C87A68]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#1B3B2B]">State / Province</label>
+                  <input
+                    type="text"
+                    value={newState}
+                    onChange={(e) => setNewState(e.target.value)}
+                    placeholder="WA"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FDFBF7] border border-[#E2D9CE] text-xs text-[#1B3B2B] focus:outline-none focus:border-[#C87A68]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#1B3B2B]">ZIP / Postal</label>
+                  <input
+                    type="text"
+                    value={newPostalCode}
+                    onChange={(e) => setNewPostalCode(e.target.value)}
+                    placeholder="98101"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FDFBF7] border border-[#E2D9CE] text-xs text-[#1B3B2B] focus:outline-none focus:border-[#C87A68]"
+                  />
+                </div>
+                <div className="space-y-1 lg:col-span-2">
+                  <label className="block text-xs font-semibold text-[#1B3B2B]">Country</label>
+                  <input
+                    type="text"
+                    value={newCountry}
+                    onChange={(e) => setNewCountry(e.target.value)}
+                    placeholder="United States"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FDFBF7] border border-[#E2D9CE] text-xs text-[#1B3B2B] focus:outline-none focus:border-[#C87A68]"
+                  />
+                </div>
+              </div>
+
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
                 <label className="inline-flex items-center space-x-2 text-xs font-semibold text-[#1B3B2B] cursor-pointer">
                   <input
@@ -493,7 +685,7 @@ function AdminDashboardContent() {
         )}
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="bg-[#FFFFFF] border border-[#E2D9CE] rounded-3xl p-6 space-y-2 shadow-sm">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-[#6B7C75]">
@@ -549,6 +741,21 @@ function AdminDashboardContent() {
             </p>
             <p className="text-xs text-[#6B7C75]">Awaiting guest response</p>
           </div>
+
+          <div className="bg-[#FFFFFF] border border-[#E2D9CE] rounded-3xl p-6 space-y-2 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-[#6B7C75]">
+                Addresses Collected
+              </span>
+              <MapPin className="w-5 h-5 text-[#1B3B2B]" />
+            </div>
+            <p className="text-4xl font-bold font-serif text-[#1B3B2B]">
+              {guestsWithAddressCount} / {guests.length}
+            </p>
+            <p className="text-xs text-[#6B7C75]">
+              {missingAddressCount} still needed
+            </p>
+          </div>
         </div>
 
         {/* Buffet Catering & Dietary Restrictions Summary */}
@@ -585,25 +792,18 @@ function AdminDashboardContent() {
         <div className="bg-[#FFFFFF] border border-[#E2D9CE] rounded-3xl overflow-hidden shadow-sm space-y-4 p-6">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-              {(["all", "attending", "declined", "pending"] as const).map((f) => (
+              {filterOptions.map((opt) => (
                 <button
-                  key={f}
-                  onClick={() => setFilter(f)}
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setFilter(opt.key)}
                   className={`px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
-                    filter === f
+                    filter === opt.key
                       ? "bg-[#1B3B2B] text-[#FDFBF7]"
                       : "bg-[#FDFBF7] text-[#2E3834] hover:text-[#C87A68] border border-[#E2D9CE]"
                   }`}
                 >
-                  {f} ({
-                    f === "all"
-                      ? guests.length
-                      : f === "attending"
-                      ? guests.filter((g) => g.rsvpSubmitted && g.attending).length
-                      : f === "declined"
-                      ? guests.filter((g) => g.rsvpSubmitted && !g.attending).length
-                      : guests.filter((g) => !g.rsvpSubmitted).length
-                  })
+                  {opt.label} ({opt.count})
                 </button>
               ))}
             </div>
@@ -613,7 +813,7 @@ function AdminDashboardContent() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search guest or code..."
+                placeholder="Search guest, code, or address..."
                 className="w-full pl-9 pr-4 py-2 rounded-2xl bg-[#FDFBF7] border border-[#E2D9CE] text-[#1B3B2B] text-xs placeholder-[#6B7C75] focus:outline-none focus:border-[#C87A68]"
               />
               <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-[#6B7C75]" />
@@ -627,82 +827,115 @@ function AdminDashboardContent() {
                   <th className="p-3.5 font-bold">Guest Name</th>
                   <th className="p-3.5 font-bold">Invite Code</th>
                   <th className="p-3.5 font-bold">Status</th>
+                  <th className="p-3.5 font-bold">Mailing Address</th>
                   <th className="p-3.5 font-bold">Plus-One (+1)</th>
                   <th className="p-3.5 font-bold">Dietary Notes</th>
                   <th className="p-3.5 font-bold">Message</th>
-                  <th className="p-3.5 text-right font-bold">Link</th>
+                  <th className="p-3.5 text-right font-bold">Links</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2D9CE]/60 bg-[#FFFFFF]">
-                {filteredGuests.map((g) => (
-                  <tr key={g.id} className="hover:bg-[#FDFBF7] transition-colors">
-                    <td className="p-3.5 font-serif font-bold text-[#1B3B2B]">
-                      {g.firstName} {g.lastName}
-                    </td>
-                    <td className="p-3.5 font-mono text-[#C87A68] font-bold">{g.code}</td>
-                    <td className="p-3.5">
-                      {!g.rsvpSubmitted ? (
-                        <span className="px-2 py-0.5 rounded-full bg-[#F4EFEA] text-[#6B7C75] text-[10px] font-semibold">
-                          Pending
-                        </span>
-                      ) : g.attending ? (
-                        <span className="px-2 py-0.5 rounded-full bg-[#EBF2ED] text-[#1B3B2B] border border-[#38664F]/30 text-[10px] font-bold">
-                          Attending
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-[#F9EBE8] text-[#A65747] border border-[#E8B4A8] text-[10px] font-bold">
-                          Declined
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-3.5">
-                      {g.allowedPlusOne ? (
-                        g.plusOne?.attending ? (
-                          <div className="space-y-0.5">
-                            <span className="font-serif font-bold text-[#1B3B2B] block">
-                              {g.plusOne.firstName} {g.plusOne.lastName}
-                            </span>
-                            {g.plusOne.dietaryRestrictions && (
-                              <span className="text-[10px] text-[#6B7C75] block">
-                                Dietary: {g.plusOne.dietaryRestrictions}
-                              </span>
-                            )}
-                          </div>
-                        ) : g.rsvpSubmitted ? (
-                          <span className="text-[#6B7C75]">Not bringing +1</span>
+                {filteredGuests.map((g) => {
+                  const formattedAddr = formatGuestAddress(g.address);
+                  return (
+                    <tr key={g.id} className="hover:bg-[#FDFBF7] transition-colors">
+                      <td className="p-3.5 font-serif font-bold text-[#1B3B2B]">
+                        {g.firstName} {g.lastName}
+                      </td>
+                      <td className="p-3.5 font-mono text-[#C87A68] font-bold">{g.code}</td>
+                      <td className="p-3.5">
+                        {!g.rsvpSubmitted ? (
+                          <span className="px-2 py-0.5 rounded-full bg-[#F4EFEA] text-[#6B7C75] text-[10px] font-semibold">
+                            Pending
+                          </span>
+                        ) : g.attending ? (
+                          <span className="px-2 py-0.5 rounded-full bg-[#EBF2ED] text-[#1B3B2B] border border-[#38664F]/30 text-[10px] font-bold">
+                            Attending
+                          </span>
                         ) : (
-                          <span className="text-[#C87A68] font-semibold">+1 Eligible</span>
-                        )
-                      ) : (
-                        <span className="text-[#6B7C75]">None</span>
-                      )}
-                    </td>
-                    <td className="p-3.5 text-[#2E3834] max-w-xs truncate">
-                      {g.dietaryRestrictions || "—"}
-                    </td>
-                    <td className="p-3.5 text-[#2E3834] max-w-xs truncate">
-                      {g.message || "—"}
-                    </td>
-                    <td className="p-3.5 text-right">
-                      <button
-                        onClick={() => handleCopyLink(g.code)}
-                        className="inline-flex items-center space-x-1 px-3 py-1 rounded-full bg-[#F4EFEA] hover:bg-[#E2D9CE] text-[#1B3B2B] border border-[#E2D9CE] text-[11px] font-semibold transition-colors cursor-pointer"
-                      >
-                        {copiedCode === g.code ? (
-                          <>
-                            <Check className="w-3 h-3 text-[#1B3B2B]" />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3 text-[#C87A68]" />
-                            <span>Copy URL</span>
-                          </>
+                          <span className="px-2 py-0.5 rounded-full bg-[#F9EBE8] text-[#A65747] border border-[#E8B4A8] text-[10px] font-bold">
+                            Declined
+                          </span>
                         )}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="p-3.5 text-[#2E3834] max-w-xs">
+                        {formattedAddr ? (
+                          <span className="block leading-relaxed">{formattedAddr}</span>
+                        ) : (
+                          <span className="text-[#6B7C75] italic">Not provided</span>
+                        )}
+                      </td>
+                      <td className="p-3.5">
+                        {g.allowedPlusOne ? (
+                          g.plusOne?.attending ? (
+                            <div className="space-y-0.5">
+                              <span className="font-serif font-bold text-[#1B3B2B] block">
+                                {g.plusOne.firstName} {g.plusOne.lastName}
+                              </span>
+                              {g.plusOne.dietaryRestrictions && (
+                                <span className="text-[10px] text-[#6B7C75] block">
+                                  Dietary: {g.plusOne.dietaryRestrictions}
+                                </span>
+                              )}
+                            </div>
+                          ) : g.rsvpSubmitted ? (
+                            <span className="text-[#6B7C75]">Not bringing +1</span>
+                          ) : (
+                            <span className="text-[#C87A68] font-semibold">+1 Eligible</span>
+                          )
+                        ) : (
+                          <span className="text-[#6B7C75]">None</span>
+                        )}
+                      </td>
+                      <td className="p-3.5 text-[#2E3834] max-w-xs truncate">
+                        {g.dietaryRestrictions || "—"}
+                      </td>
+                      <td className="p-3.5 text-[#2E3834] max-w-xs truncate">
+                        {g.message || "—"}
+                      </td>
+                      <td className="p-3.5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAddressLink(g.code)}
+                            title="Copy personalized Address link"
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-[#EBF2ED] hover:bg-[#DDE8E1] text-[#1B3B2B] border border-[#38664F]/30 text-[11px] font-semibold transition-colors cursor-pointer"
+                          >
+                            {copiedAddressCode === g.code ? (
+                              <>
+                                <Check className="w-3 h-3 text-[#1B3B2B]" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <MapPin className="w-3 h-3 text-[#C87A68]" />
+                                <span>Addr</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyLink(g.code)}
+                            title="Copy personalized RSVP link"
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-[#F4EFEA] hover:bg-[#E2D9CE] text-[#1B3B2B] border border-[#E2D9CE] text-[11px] font-semibold transition-colors cursor-pointer"
+                          >
+                            {copiedCode === g.code ? (
+                              <>
+                                <Check className="w-3 h-3 text-[#1B3B2B]" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3 text-[#C87A68]" />
+                                <span>RSVP</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

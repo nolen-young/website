@@ -103,6 +103,64 @@ export const onRequest = async (context: {
         }
       }
 
+      // Validate public mailing address submissions before forwarding to Google Apps Script
+      if (action === "submit_address") {
+        const honeypot = String(body.website ?? "").trim();
+        if (honeypot !== "") {
+          return new Response(
+            JSON.stringify({ success: true, submitted: true }),
+            {
+              status: 200,
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            }
+          );
+        }
+
+        const firstName = String(body.firstName ?? "").trim();
+        const lastName = String(body.lastName ?? "").trim();
+        const addressLine1 = String(body.addressLine1 ?? "").trim();
+        const addressLine2 = String(body.addressLine2 ?? "").trim();
+        const city = String(body.city ?? "").trim();
+        const state = String(body.state ?? "").trim();
+        const postalCode = String(body.postalCode ?? "").trim();
+        const country = String(body.country ?? "").trim();
+
+        if (!firstName || !lastName || !addressLine1 || !city || !state || !postalCode) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: "First name, last name, street address, city, state, and postal code are required.",
+            }),
+            {
+              status: 400,
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            }
+          );
+        }
+
+        if (
+          firstName.length > 100 ||
+          lastName.length > 100 ||
+          city.length > 100 ||
+          state.length > 100 ||
+          country.length > 100 ||
+          addressLine1.length > 250 ||
+          addressLine2.length > 250 ||
+          postalCode.length > 30
+        ) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: "One or more address fields exceed the maximum allowed length.",
+            }),
+            {
+              status: 400,
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            }
+          );
+        }
+      }
+
       if (!scriptUrl) {
         return new Response(
           JSON.stringify({

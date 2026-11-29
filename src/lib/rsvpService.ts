@@ -1,4 +1,4 @@
-import { Guest, INITIAL_GUEST_LIST, PlusOneData } from "../data/guestList";
+import { Guest, GuestAddress, INITIAL_GUEST_LIST, PlusOneData } from "../data/guestList";
 
 const STORAGE_KEY = "nolen_syrel_wedding_guest_list_v1";
 const DIRECT_WEBHOOK_URL = process.env.NEXT_PUBLIC_RSVP_WEBHOOK_URL || "";
@@ -11,13 +11,87 @@ export interface RsvpPayload {
   message?: string;
 }
 
+export interface AddressSubmissionPayload {
+  firstName: string;
+  lastName: string;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country?: string;
+  code?: string;
+  website?: string;
+}
+
 interface ApiResponse {
   success: boolean;
+  submitted?: boolean;
   authenticated?: boolean;
   fallback?: boolean;
   error?: string;
   guest?: Guest | null;
   guests?: Guest[];
+}
+
+/**
+ * Format a GuestAddress into a clean mailing address string.
+ */
+export function formatGuestAddress(address?: GuestAddress): string {
+  if (!address) return "";
+  if (address.formatted && address.formatted.trim()) {
+    return address.formatted.trim();
+  }
+
+  const line1 = address.line1?.trim() || "";
+  const line2 = address.line2?.trim() || "";
+  const city = address.city?.trim() || "";
+  const state = address.state?.trim() || "";
+  const postalCode = address.postalCode?.trim() || "";
+  const country = address.country?.trim() || "";
+
+  const statePostal = [state, postalCode].filter(Boolean).join(" ");
+  const cityStatePostal = [city, statePostal].filter(Boolean).join(", ");
+  const segments = [line1, line2, cityStatePostal].filter(Boolean);
+
+  const normalizedCountry = country.toLowerCase();
+  if (
+    country &&
+    normalizedCountry !== "united states" &&
+    normalizedCountry !== "united states of america" &&
+    normalizedCountry !== "usa" &&
+    normalizedCountry !== "us"
+  ) {
+    segments.push(country);
+  }
+
+  return segments.join(", ");
+}
+
+function generateNextLocalCode(guests: Guest[]): string {
+  let maxNum = 0;
+  const existingCodes = new Set<string>();
+
+  guests.forEach((g) => {
+    const upper = g.code.trim().toUpperCase();
+    if (!upper) return;
+    existingCodes.add(upper);
+    const match = upper.match(/NOLEN-SYREL-(\d+)/i);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (!Number.isNaN(num) && num > maxNum) {
+        maxNum = num;
+      }
+    }
+  });
+
+  let nextNum = Math.max(maxNum, guests.length) + 1;
+  let candidate = `NOLEN-SYREL-${String(nextNum).padStart(3, "0")}`;
+  while (existingCodes.has(candidate)) {
+    nextNum += 1;
+    candidate = `NOLEN-SYREL-${String(nextNum).padStart(3, "0")}`;
+  }
+  return candidate;
 }
 
 /**
@@ -288,6 +362,110 @@ export async function fetchAdminGuests(passcode: string): Promise<{
 }
 
 /**
+ * Submit a guest's mailing address via Backend API with localStorage fallback
+ * ONLY when no backend is reachable (e.g., local `next dev`).
+ */
+export async function submitGuestAddress(
+  payload: AddressSubmissionPayload
+): Promise<{ success: boolean; syncedToCloud: boolean; error?: string }> {
+  const cleanPayload: AddressSubmissionPayload = {
+    firstName: payload.firstName.trim(),
+    lastName: payload.lastName.trim(),
+    addressLine1: payload.addressLine1.trim(),
+    addressLine2: payload.addressLine2?.trim() || undefined,
+    city: payload.city.trim(),
+    state: payload.state.trim(),
+    postalCode: payload.postalCode.trim(),
+    country: payload.country?.trim() || "United States",
+    code: payload.code?.trim().toUpperCase() || undefined,
+    website: payload.website?.trim() || undefined,
+  };
+
+  const apiRes = await callRsvpBackend({
+    action: "submit_address",
+    ...cleanPayload,
+  });
+
+  if (apiRes !== null) {
+    if (apiRes.success) {
+      return { success: true, syncedToCloud: true };
+    }
+
+    const errorMessage = apiRes.error || "";
+    if (errorMessage.includes("Unknown action: submit_address")) {
+      return {
+        success: false,
+        syncedToCloud: false,
+        error:
+          "The Google Apps Script webhook needs to be redeployed with the latest Code.gs version before addresses can be saved.",
+      };
+    }
+
+    return {
+      success: false,
+      syncedToCloud: false,
+      error: errorMessage || "Unable to save address. Please try again.",
+    };
+  }
+
+  // Honeypot guard for local fallback
+  if (cleanPayload.website) {
+    return { success: true, syncedToCloud: false };
+  }
+
+  // Local development fallback when backend proxy is unreachable
+  const guests = getLocalGuests();
+  const addressObj: GuestAddress = {
+    line1: cleanPayload.addressLine1,
+    line2: cleanPayload.addressLine2,
+    city: cleanPayload.city,
+    state: cleanPayload.state,
+    postalCode: cleanPayload.postalCode,
+    country: cleanPayload.country,
+  };
+  addressObj.formatted = formatGuestAddress(addressObj);
+
+  const nowIso = new Date().toISOString();
+  let matchIdx = -1;
+  if (cleanPayload.code) {
+    matchIdx = guests.findIndex(
+      (g) => g.code.trim().toUpperCase() === cleanPayload.code
+    );
+  }
+  if (matchIdx === -1) {
+    matchIdx = guests.findIndex(
+      (g) =>
+        g.firstName.trim().toLowerCase() === cleanPayload.firstName.toLowerCase() &&
+        g.lastName.trim().toLowerCase() === cleanPayload.lastName.toLowerCase()
+    );
+  }
+
+  if (matchIdx !== -1) {
+    guests[matchIdx] = {
+      ...guests[matchIdx],
+      address: addressObj,
+      updatedAt: nowIso,
+    };
+  } else {
+    const newCode = generateNextLocalCode(guests);
+    guests.push({
+      id: `g-${Date.now()}`,
+      code: newCode,
+      firstName: cleanPayload.firstName,
+      lastName: cleanPayload.lastName,
+      address: addressObj,
+      allowedPlusOne: false,
+      maxPlusOnes: 0,
+      rsvpSubmitted: false,
+      updatedAt: nowIso,
+    });
+  }
+
+  saveLocalGuests(guests);
+  return { success: true, syncedToCloud: false };
+}
+
+/**
  * Add a new guest via Admin Dashboard (saves to Google Sheet if connected, or localStorage).
  */
 export async function addNewGuest(
@@ -298,13 +476,34 @@ export async function addNewGuest(
     email?: string;
     allowedPlusOne: boolean;
     code?: string;
+    address?: Omit<GuestAddress, "formatted">;
   }
 ): Promise<{ success: boolean; guest?: Guest; guests?: Guest[]; error?: string }> {
-  const apiRes = await callRsvpBackend({
+  const addr = newGuestInput.address;
+  const hasAddress = Boolean(
+    addr && (addr.line1?.trim() || addr.city?.trim() || addr.state?.trim() || addr.postalCode?.trim())
+  );
+
+  const apiPayload: Record<string, unknown> = {
     action: "add_guest",
     passcode: passcode.trim(),
-    ...newGuestInput,
-  });
+    firstName: newGuestInput.firstName,
+    lastName: newGuestInput.lastName,
+    email: newGuestInput.email,
+    allowedPlusOne: newGuestInput.allowedPlusOne,
+    code: newGuestInput.code,
+  };
+
+  if (hasAddress && addr) {
+    apiPayload.addressLine1 = addr.line1?.trim() || "";
+    apiPayload.addressLine2 = addr.line2?.trim() || "";
+    apiPayload.city = addr.city?.trim() || "";
+    apiPayload.state = addr.state?.trim() || "";
+    apiPayload.postalCode = addr.postalCode?.trim() || "";
+    apiPayload.country = addr.country?.trim() || "United States";
+  }
+
+  const apiRes = await callRsvpBackend(apiPayload);
 
   if (apiRes && apiRes.success && Array.isArray(apiRes.guests)) {
     saveLocalGuests(apiRes.guests);
@@ -324,11 +523,23 @@ export async function addNewGuest(
 
   // Local fallback
   const guests = getLocalGuests();
-  const nextNum = String(guests.length + 1).padStart(3, "0");
-  const code = (newGuestInput.code || `NOLEN-SYREL-${nextNum}`).trim().toUpperCase();
+  const code = (newGuestInput.code || generateNextLocalCode(guests)).trim().toUpperCase();
 
   if (guests.some((g) => g.code.toUpperCase() === code)) {
     return { success: false, error: `Guest code ${code} already exists.` };
+  }
+
+  let addressObj: GuestAddress | undefined;
+  if (hasAddress && addr) {
+    addressObj = {
+      line1: addr.line1.trim(),
+      line2: addr.line2?.trim() || undefined,
+      city: addr.city.trim(),
+      state: addr.state.trim(),
+      postalCode: addr.postalCode.trim(),
+      country: addr.country?.trim() || "United States",
+    };
+    addressObj.formatted = formatGuestAddress(addressObj);
   }
 
   const created: Guest = {
@@ -337,6 +548,7 @@ export async function addNewGuest(
     firstName: newGuestInput.firstName.trim(),
     lastName: newGuestInput.lastName.trim(),
     email: newGuestInput.email?.trim() || undefined,
+    address: addressObj,
     allowedPlusOne: newGuestInput.allowedPlusOne,
     maxPlusOnes: newGuestInput.allowedPlusOne ? 1 : 0,
     rsvpSubmitted: false,

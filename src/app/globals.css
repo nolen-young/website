@@ -47,3 +47,60 @@ body {
 .font-sans {
   font-family: var(--font-lora), Georgia, serif;
 }
+
+/* Hides content visually while keeping it in the accessibility tree */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Address Form Inputs: Typography, Tap Targets, Validation & Autofill */
+.address-field-input {
+  font: inherit;
+  font-size: max(1rem, 1em);
+  min-height: 48px;
+}
+
+@media (pointer: coarse) {
+  .address-field-input {
+    min-height: 52px;
+  }
+}
+
+.address-field-input:focus-visible {
+  outline: 2px solid #1B3B2B;
+  outline-offset: 2px;
+}
+
+.address-field-error {
+  display: none;
+}
+
+.address-field-input:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #A65747;
+  background-color: #F9EBE8;
+}
+
+.address-field-input:is(:user-invalid, .user-invalid-fallback) + .address-field-error {
+  display: flex;
+}
+
+.address-field-input:is(:autofill, :-webkit-autofill) {
+  box-shadow:
+    inset 0 0 0 2px #2D5842,
+    inset 0 0 0 100vmax #EBF2ED;
+  -webkit-text-fill-color: #1B3B2B;
+  caret-color: #1B3B2B;
+}
+
+.address-field-input:is(:autofill, :-webkit-autofill):focus-visible {
+  outline: 3px solid #1B3B2B;
+  outline-offset: 2px;
+}

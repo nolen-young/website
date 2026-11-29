@@ -5,12 +5,23 @@ export interface PlusOneData {
   dietaryRestrictions?: string;
 }
 
+export interface GuestAddress {
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country?: string;
+  formatted?: string;
+}
+
 export interface Guest {
   id: string;
   code: string; // Used for personalized URL e.g. /wedding/rsvp?code=NOLEN-SYREL-001
   firstName: string;
   lastName: string;
   email?: string;
+  address?: GuestAddress;
   allowedPlusOne: boolean;
   maxPlusOnes: number;
   rsvpSubmitted: boolean;
@@ -29,6 +40,15 @@ export const INITIAL_GUEST_LIST: Guest[] = [
     firstName: "Alex",
     lastName: "Rivers",
     email: "alex.rivers@example.com",
+    address: {
+      line1: "742 Evergreen Terrace",
+      line2: "Apt 4B",
+      city: "Seattle",
+      state: "WA",
+      postalCode: "98101",
+      country: "United States",
+      formatted: "742 Evergreen Terrace, Apt 4B, Seattle, WA 98101",
+    },
     allowedPlusOne: true,
     maxPlusOnes: 1,
     rsvpSubmitted: false,
@@ -39,6 +59,14 @@ export const INITIAL_GUEST_LIST: Guest[] = [
     firstName: "Jordan",
     lastName: "Smith",
     email: "jordan.smith@example.com",
+    address: {
+      line1: "1600 Pine St",
+      city: "Snohomish",
+      state: "WA",
+      postalCode: "98290",
+      country: "United States",
+      formatted: "1600 Pine St, Snohomish, WA 98290",
+    },
     allowedPlusOne: true,
     maxPlusOnes: 1,
     rsvpSubmitted: true,

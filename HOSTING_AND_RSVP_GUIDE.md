@@ -298,3 +298,26 @@ You can generate individual personalized invitation URLs for your mail invitatio
 1. **QR / Custom Link**: Opening their invitation QR code automatically identifies the guest and pre-fills their name and +1 status.
 2. **Manual Website Search**: Guests can also visit `/wedding/rsvp` directly, type their name, and select their matching invitation.
 
+---
+
+## 📬 Mailing Address Collection (`/wedding/address`)
+
+### Shareable Link for Friends
+- **General Link (text to any friend)**: `https://nky.fyi/wedding/address`
+- **Optional Pre-filled Guest Link**: `https://nky.fyi/wedding/address?code=NOLEN-SYREL-001` (also available via the **Addr** button on `/wedding/admin`). You can copy the general link directly from the **Copy Address Form Link** button in `/wedding/admin`.
+
+### How It Syncs With Your Existing `Guests` Sheet
+- **Automatic Header Migration**: On the next request, `Code.gs` automatically checks Row 1 of the `Guests` tab and adds columns **O–U** (`AddressLine1`, `AddressLine2`, `City`, `State`, `PostalCode`, `Country`, `FullAddress`) if they are not already present, without touching columns **A–N**.
+- **Name & Code Matching (Upsert)**:
+  - If `?code=...` is present, it matches that existing guest row by `Code` and updates only `UpdatedAt` and columns **O–U** (preserving RSVP, +1, and email data).
+  - If no code is provided, it performs a case-insensitive `FirstName` + `LastName` match against existing rows; if no match is found, it appends a new guest row with the next `NOLEN-SYREL-XXX` code and `Status = "Pending"`.
+- **Privacy**: Address fields are only returned to authenticated `/wedding/admin` requests and are omitted from public `code`/`search`/`submit` responses.
+
+### Updating Your Live Google Apps Script Deployment
+Because Google Apps Script serves a pinned deployment version, update the live script once after pulling these changes:
+1. Open your **Nolen & Syrel Wedding RSVPs** Google Sheet &rarr; **Extensions** &rarr; **Apps Script**.
+2. Paste the updated contents of `google-apps-script/Code.gs` into `Code.gs` and save.
+3. Click **Deploy** &rarr; **Manage deployments** &rarr; click the pencil (**Edit**) icon on your active Web app deployment.
+4. Under **Version**, select **New version**, then click **Deploy** (this keeps your existing Web App URL unchanged in Cloudflare Pages).
+
+
