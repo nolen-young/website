@@ -14,6 +14,7 @@ import html
 import json
 import math
 import re
+import statistics
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ SPECIES_META_PATH = ROOT / "data/puc-20014/species_metadata.json"
 STATION_PATH = ROOT / "data/puc-20014/station.json"
 VERIFICATION_JSON_PATH = ROOT / "data/puc-20014/rare_verification.json"
 VERIFICATION_MD_PATH = ROOT / "data/puc-20014/RARE_VERIFICATION_GUIDE.md"
+WEATHER_PATH = ROOT / "data/puc-20014/weather_daily.json"
 OUT_JSON_PATH = ROOT / "src/data/birds-data.json"
 
 def _load_station_coords() -> tuple[float, float]:
@@ -349,6 +351,7 @@ def main() -> int:
     sp_hourly: dict[str, list[int]] = collections.defaultdict(lambda: [0] * 24)
     sp_true_night: collections.Counter[str] = collections.Counter()
     sp_predawn: collections.Counter[str] = collections.Counter()
+    sp_day_counts: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
     # Keep top 5 audio-backed detections per species (by confidence)
     sp_top_clips: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
     # Collect ALL audio-backed detections for audited candidate species (for top-10 distinct clip curation)
@@ -457,6 +460,7 @@ def main() -> int:
             monthly_species[month_str].add(name)
 
             sp_total[name] += 1
+            sp_day_counts[name][day_str] += 1
             if conf >= 0.75:
                 sp_high[name] += 1
             if conf >= 0.85:
@@ -1476,6 +1480,337 @@ def main() -> int:
 
     high_conf_species_count = sum(1 for nm in sp_total if sp_high[nm] >= 1 and nm not in suspected_fp_names)
 
+    # Build Weather Correlation Analytics (Open-Meteo ERA5 historical weather)
+    if not WEATHER_PATH.exists():
+        raise FileNotFoundError(
+            f"Missing {WEATHER_PATH}. Run `python3 scripts/fetch_weather.py` first."
+        )
+    weather_raw = json.loads(WEATHER_PATH.read_text(encoding="utf-8"))
+    wx_by_date: dict[str, dict[str, Any]] = {
+        row["date"]: row for row in weather_raw["days"]
+    }
+
+    active_wx_rows: list[dict[str, Any]] = []
+    for row in daily_series:
+        d_str = row["date"]
+        if row["detections"] > 0 and "2025-12-31" <= d_str <= "2026-12-21" and d_str in wx_by_date:
+            wx = wx_by_date[d_str]
+            m = int(d_str[5:7])
+            season = (
+                "Winter" if m in (12, 1, 2)
+                else "Spring" if m in (3, 4, 5)
+                else "Summer" if m in (6, 7, 8)
+                else "Fall"
+            )
+            active_wx_rows.append({
+                "date": d_str,
+                "month": d_str[:7],
+                "season": season,
+                "detections": row["detections"],
+                "species": row["species"],
+                "precip": float(wx.get("precip") or 0.0),
+                "rainHours": float(wx.get("precipHours") or 0.0),
+                "tmax": float(wx.get("tmax") or 0.0),
+                "tmin": float(wx.get("tmin") or 0.0),
+                "tmean": float(wx.get("tmean") or 0.0),
+                "windMax": float(wx.get("windMax") or 0.0),
+                "gustMax": float(wx.get("gustMax") or 0.0),
+                "sunHrs": float(wx.get("sunHours") or 0.0),
+            })
+
+    # Season-detrended baseline using a centered 21-day rolling median
+    for i, x in enumerate(active_wx_rows):
+        lo = max(0, i - 10)
+        hi = min(len(active_wx_rows), i + 11)
+        med_calls = statistics.median(active_wx_rows[j]["detections"] for j in range(lo, hi))
+        med_sp = statistics.median(active_wx_rows[j]["species"] for j in range(lo, hi))
+        x["baseline"] = med_calls
+        x["relCalls"] = (x["detections"] / med_calls) if med_calls > 0 else 1.0
+        x["relSp"] = (x["species"] / med_sp) if med_sp > 0 else 1.0
+
+    def _pearson(xs: list[float], ys: list[float]) -> float:
+        mx, my = statistics.mean(xs), statistics.mean(ys)
+        num = sum((a - mx) * (b - my) for a, b in zip(xs, ys))
+        den = math.sqrt(sum((a - mx) ** 2 for a in xs) * sum((b - my) ** 2 for b in ys))
+        return num / den if den else 0.0
+
+    rain_corr_detrended = round(
+        _pearson([x["precip"] for x in active_wx_rows], [x["relCalls"] for x in active_wx_rows]),
+        3,
+    )
+    sp_rain_corr_detrended = round(
+        _pearson([x["precip"] for x in active_wx_rows], [x["relSp"] for x in active_wx_rows]),
+        3,
+    )
+
+    def _pack_bucket(label: str, rng: str, grp: list[dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "label": label,
+            "range": rng,
+            "days": len(grp),
+            "medianCalls": round(statistics.median(x["detections"] for x in grp)) if grp else 0,
+            "avgRelCallsPct": round(statistics.mean(x["relCalls"] for x in grp) * 100) if grp else 0,
+            "avgRelSpeciesPct": round(statistics.mean(x["relSp"] for x in grp) * 100) if grp else 0,
+        }
+
+    rain_buckets = [
+        _pack_bucket("Dry", "< 0.02 in", [x for x in active_wx_rows if x["precip"] < 0.02]),
+        _pack_bucket("Light Drizzle", "0.02–0.15 in", [x for x in active_wx_rows if 0.02 <= x["precip"] < 0.15]),
+        _pack_bucket("Steady Rain", "0.15–0.50 in", [x for x in active_wx_rows if 0.15 <= x["precip"] < 0.50]),
+        _pack_bucket("PNW Downpour", "0.50+ in", [x for x in active_wx_rows if x["precip"] >= 0.50]),
+    ]
+
+    wind_buckets = [
+        _pack_bucket("Calm", "< 15 mph gusts", [x for x in active_wx_rows if x["gustMax"] < 15]),
+        _pack_bucket("Breezy", "15–25 mph gusts", [x for x in active_wx_rows if 15 <= x["gustMax"] < 25]),
+        _pack_bucket("Windy", "25–35 mph gusts", [x for x in active_wx_rows if 25 <= x["gustMax"] < 35]),
+        _pack_bucket("Gale Force", "35+ mph gusts", [x for x in active_wx_rows if x["gustMax"] >= 35]),
+    ]
+
+    seasonal_comparison = []
+    for season in ("Winter", "Spring", "Summer", "Fall"):
+        dry = [x for x in active_wx_rows if x["season"] == season and x["precip"] < 0.05]
+        wet = [x for x in active_wx_rows if x["season"] == season and x["precip"] >= 0.15]
+        dry_avg = statistics.mean(x["detections"] for x in dry) if dry else 0.0
+        wet_avg = statistics.mean(x["detections"] for x in wet) if wet else 0.0
+        diff_pct = ((wet_avg - dry_avg) / dry_avg * 100.0) if dry_avg > 0 else 0.0
+        seasonal_comparison.append({
+            "season": season,
+            "dryDays": len(dry),
+            "wetDays": len(wet),
+            "dryAvgCalls": round(dry_avg),
+            "wetAvgCalls": round(wet_avg),
+            "dryAvgSpecies": round(statistics.mean(x["species"] for x in dry), 1) if dry else 0.0,
+            "wetAvgSpecies": round(statistics.mean(x["species"] for x in wet), 1) if wet else 0.0,
+            "diffPct": round(diff_pct),
+        })
+
+    spring_rows = [x for x in active_wx_rows if x["season"] == "Spring"]
+    spring_sunny = [x for x in spring_rows if x["precip"] < 0.02 and x["sunHrs"] >= 8.0]
+    spring_rainy = [x for x in spring_rows if x["precip"] >= 0.20]
+    spring_sunny_avg = round(statistics.mean(x["detections"] for x in spring_sunny)) if spring_sunny else 0
+    spring_rainy_avg = round(statistics.mean(x["detections"] for x in spring_rainy)) if spring_rainy else 0
+    spring_boost_pct = (
+        round((spring_sunny_avg - spring_rainy_avg) / spring_rainy_avg * 100.0)
+        if spring_rainy_avg > 0
+        else 0
+    )
+
+    spring_temp_buckets = []
+    for lbl, lo_t, hi_t in [
+        ("Cool (<52°F)", -99.0, 52.0),
+        ("Mild (52–62°F)", 52.0, 62.0),
+        ("Warm (62–72°F)", 62.0, 72.0),
+        ("Balmy (72°F+)", 72.0, 999.0),
+    ]:
+        grp = [x for x in spring_rows if lo_t <= x["tmax"] < hi_t]
+        spring_temp_buckets.append({
+            "label": lbl,
+            "days": len(grp),
+            "avgCalls": round(statistics.mean(x["detections"] for x in grp)) if grp else 0,
+            "medianCalls": round(statistics.median(x["detections"] for x in grp)) if grp else 0,
+            "avgSpecies": round(statistics.mean(x["species"] for x in grp), 1) if grp else 0.0,
+        })
+
+    # Rebound stats across ALL heavy rain days (>=0.50") followed by a dry day (<0.05")
+    active_by_date = {x["date"]: x for x in active_wx_rows}
+    all_rebound_pairs = []
+    for x in active_wx_rows:
+        if x["precip"] >= 0.50:
+            nxt_date = (dt.date.fromisoformat(x["date"]) + dt.timedelta(days=1)).isoformat()
+            nxt = active_by_date.get(nxt_date)
+            if nxt and nxt["precip"] < 0.05:
+                all_rebound_pairs.append((x, nxt))
+
+    rebound_storm_med = (
+        round(statistics.median(p[0]["detections"] for p in all_rebound_pairs))
+        if all_rebound_pairs
+        else 0
+    )
+    rebound_next_med = (
+        round(statistics.median(p[1]["detections"] for p in all_rebound_pairs))
+        if all_rebound_pairs
+        else 0
+    )
+    rebound_lift_pct = (
+        round((rebound_next_med - rebound_storm_med) / rebound_storm_med * 100.0)
+        if rebound_storm_med > 0
+        else 0
+    )
+
+    curated_storm_notes = {
+        "2026-03-11": "Peak gale of the year (51 mph gusts + 1.35\" rain) dropped calls to just 3% of normal — then 27× rebound next day.",
+        "2026-03-13": "Heavy calm soak (1.21\" rain) nearly silenced the Reach, triggering a 30× explosion on the dry morning of Mar 14.",
+        "2026-03-20": "Late-winter downpour gave way to a sunny spring surge — more than 3× as many calls the very next morning.",
+        "2026-09-13": "Early-fall rainstorm hushed migrating flocks, which roared back at nearly 3× volume once skies cleared.",
+        "2026-11-10": "November front slowed shoreline chatter before a crisp dry morning tripled detections.",
+        "2026-12-20": "Winter storm (1.23\" rain, 46 mph gusts) knocked calls down to 46 before doubling the next dry day.",
+    }
+    storm_rebounds = []
+    for s_date in ("2026-03-11", "2026-03-13", "2026-03-20", "2026-09-13", "2026-11-10", "2026-12-20"):
+        s_row = active_by_date.get(s_date)
+        if not s_row:
+            continue
+        nxt_date = (dt.date.fromisoformat(s_date) + dt.timedelta(days=1)).isoformat()
+        n_row = active_by_date.get(nxt_date)
+        if not n_row:
+            continue
+        storm_rebounds.append({
+            "date": s_date,
+            "nextDate": nxt_date,
+            "precip": round(s_row["precip"], 2),
+            "gustMax": round(s_row["gustMax"]),
+            "stormCalls": s_row["detections"],
+            "stormBaselinePct": round(s_row["relCalls"] * 100),
+            "nextCalls": n_row["detections"],
+            "nextPrecip": round(n_row["precip"], 2),
+            "note": curated_storm_notes.get(s_date, ""),
+        })
+
+    # Species-level month-matched wet (>=0.20") vs dry (<0.05") calling rate
+    wx_days_by_month: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
+    for x in active_wx_rows:
+        wx_days_by_month[x["month"]].append(x)
+
+    rain_blurbs = {
+        "American Robin": "Earthworm-hunting powerhouse — wet turf brings robins out in force with booming alarm and song bouts.",
+        "American Wigeon": "Winter marsh grazers unaffected by drizzle, calling loudly across Nisqually Reach flocks on stormy days.",
+        "Mallard": "Built for coastal rain; dabbling flocks keep chatting right through steady Pacific Northwest showers.",
+        "Spotted Towhee": "Stays tucked inside brushy thickets beneath the canopy, singing dry from sheltered understory perches.",
+        "Anna's Hummingbird": "Fearless year-round resident — males even perform winter dive displays and buzz calls between squalls.",
+        "Dark-eyed Junco": "Classic Pacific Northwest rain-day woodland regular that forages actively under dripping conifers.",
+    }
+    fair_blurbs = {
+        "Pileated Woodpecker": "Drumming and loud laughs carry poorly through rain noise and wet bark — goes dramatically quiet in storms.",
+        "Cackling Goose": "High-altitude October migrants wait for clearer, calmer windows rather than flying into headwind rain.",
+        "Orange-crowned Warbler": "Tiny foliage gleaners shelter silently when rain soaks insect prey and masks their soft trills.",
+        "Hutton's Vireo": "Soft, repetitive woodland songsters largely fall quiet when steady rain fills the canopy.",
+        "House Finch": "Sun-loving open-air singers that pull way back to sheltered eaves on wet, dreary mornings.",
+        "Ruby-crowned Kinglet": "Restless spring stopover migrants whose delicate songs drop off sharply during heavy rain.",
+    }
+
+    sp_aff_rows = []
+    for nm, dcounts in sp_day_counts.items():
+        tot = sum(dcounts.values())
+        if tot < 250:
+            continue
+        wet_obs = 0
+        wet_exp = 0.0
+        wet_days_n = 0
+        for m, mrows in wx_days_by_month.items():
+            if sum(dcounts[r["date"]] for r in mrows) < 15:
+                continue
+            mdry = [r["date"] for r in mrows if r["precip"] < 0.05]
+            mwet = [r["date"] for r in mrows if r["precip"] >= 0.20]
+            if len(mdry) < 3 or len(mwet) < 2:
+                continue
+            dry_rate = sum(dcounts[d] for d in mdry) / len(mdry)
+            wet_obs += sum(dcounts[d] for d in mwet)
+            wet_exp += dry_rate * len(mwet)
+            wet_days_n += len(mwet)
+        if wet_exp >= 35 and wet_days_n >= 15:
+            ratio_pct = round((wet_obs / wet_exp) * 100)
+            sp_aff_rows.append((ratio_pct, nm, wet_obs, round(wet_exp), tot))
+
+    sp_aff_rows.sort(reverse=True)
+    rain_lovers = [
+        {
+            "name": nm,
+            "wetDryPct": pct,
+            "wetCalls": obs,
+            "expectedWetCalls": exp,
+            "totalDetections": tot,
+            "blurb": rain_blurbs.get(nm, "Remains vocal right through steady rain compared with dry days in the same month."),
+        }
+        for pct, nm, obs, exp, tot in sp_aff_rows[:6]
+    ]
+    fair_weather = [
+        {
+            "name": nm,
+            "wetDryPct": pct,
+            "wetCalls": obs,
+            "expectedWetCalls": exp,
+            "totalDetections": tot,
+            "blurb": fair_blurbs.get(nm, "Drops off sharply on wet days relative to dry days in the same month."),
+        }
+        for pct, nm, obs, exp, tot in sorted(sp_aff_rows[-6:], key=lambda t: t[0])
+    ]
+
+    notable_days = []
+    for tag, d_str in [
+        ("Loudest Day", loudest_day),
+        ("Most Diverse Day", most_div_day),
+        ("Peak Fall Day", fall_div_day),
+        ("Worst Storm", "2026-03-11"),
+    ]:
+        row = active_by_date.get(d_str)
+        if not row:
+            continue
+        notable_days.append({
+            "tag": tag,
+            "date": d_str,
+            "detections": row["detections"],
+            "species": row["species"],
+            "tmax": round(row["tmax"]),
+            "tmin": round(row["tmin"]),
+            "precip": round(row["precip"], 2),
+            "gust": round(row["gustMax"]),
+            "sunHrs": round(row["sunHrs"], 1),
+        })
+
+    weather_daily_compact = [
+        {
+            "date": x["date"],
+            "detections": x["detections"],
+            "species": x["species"],
+            "baseline": round(x["baseline"]),
+            "relPct": round(x["relCalls"] * 100),
+            "precip": round(x["precip"], 2),
+            "tmax": round(x["tmax"], 1),
+            "tmin": round(x["tmin"], 1),
+            "gust": round(x["gustMax"], 1),
+            "sunHrs": round(x["sunHrs"], 1),
+        }
+        for x in active_wx_rows
+    ]
+
+    drizzle_pct = rain_buckets[1]["avgRelCallsPct"]
+    downpour_pct = rain_buckets[3]["avgRelCallsPct"]
+
+    weather_payload = {
+        "source": weather_raw.get("source", "Open-Meteo Historical Weather API (ERA5 reanalysis)"),
+        "summary": {
+            "totalRainInches": round(sum(x["precip"] for x in active_wx_rows), 2),
+            "rainyDays": sum(1 for x in active_wx_rows if x["precip"] >= 0.05),
+            "heavyRainDays": sum(1 for x in active_wx_rows if x["precip"] >= 0.50),
+            "windyDays": sum(1 for x in active_wx_rows if x["gustMax"] >= 35.0),
+            "drizzleRelPct": drizzle_pct,
+            "downpourRelPct": downpour_pct,
+            "downpourDropPct": 100 - downpour_pct,
+            "springSunnyAvg": spring_sunny_avg,
+            "springRainyAvg": spring_rainy_avg,
+            "springBoostPct": spring_boost_pct,
+            "reboundStormMedian": rebound_storm_med,
+            "reboundNextMedian": rebound_next_med,
+            "reboundLiftPct": rebound_lift_pct,
+            "reboundPairCount": len(all_rebound_pairs),
+            "rainCorrDetrended": rain_corr_detrended,
+            "speciesRainCorrDetrended": sp_rain_corr_detrended,
+            "activeDaysAnalyzed": len(active_wx_rows),
+        },
+        "rainBuckets": rain_buckets,
+        "windBuckets": wind_buckets,
+        "seasonalComparison": seasonal_comparison,
+        "springTempBuckets": spring_temp_buckets,
+        "stormRebounds": storm_rebounds,
+        "speciesAffinity": {
+            "rainLovers": rain_lovers,
+            "fairWeather": fair_weather,
+        },
+        "notableDays": notable_days,
+        "daily": weather_daily_compact,
+    }
+
     output = {
         "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
         "station": {
@@ -1517,6 +1852,7 @@ def main() -> int:
             "hourlyTotals": hourly_totals,
             "earlyBirds": early_bird_cards,
         },
+        "weather": weather_payload,
         "migration": migration_payload,
         "regulars": {
             "topByVolume": top_volume,

@@ -6,6 +6,7 @@ import {
   BookOpen,
   Calendar,
   Check,
+  CloudRain,
   Compass,
   Copy,
   Database,
@@ -32,6 +33,7 @@ import { RegularsAndGuilds } from "./RegularsAndGuilds";
 import { ScrollChoreography } from "./ScrollChoreography";
 import { SocialNetworkChart } from "./SocialNetworkChart";
 import { SpeciesDialog } from "./SpeciesDialog";
+import { WeatherCorrelationSection } from "./WeatherCorrelationSection";
 import { YearTimelineChart } from "./YearTimelineChart";
 
 const DEFAULT_DATA = birdsData as unknown as BirdsDataset;
@@ -43,6 +45,7 @@ interface BirdsWrappedAppProps {
 const CHAPTERS = [
   { id: "overview", label: "Overview" },
   { id: "dawn-chorus", label: "Dawn Chorus" },
+  { id: "weather", label: "Weather" },
   { id: "migration", label: "Migration" },
   { id: "regulars", label: "Regulars" },
   { id: "social", label: "Flocks" },
@@ -211,7 +214,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
                     <a
                       href={`#${ch.id}`}
                       aria-current={isActive ? "location" : undefined}
-                      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1.5 transition-colors ${
+                      className={`inline-block whitespace-nowrap rounded-full px-2 py-1.5 transition-colors lg:px-2.5 ${
                         isActive
                           ? "bg-[#0F3545] font-semibold text-[#EFF5F4]"
                           : "hover:bg-[#DCEBEC] hover:text-[#0A222E]"
@@ -561,7 +564,32 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         </section>
 
         {/* ================================================================ */}
-        {/* CHART 03: THE GREAT MIGRATION CALENDAR                           */}
+        {/* CHART 03: WEATHER & BIRDSONG ON NISQUALLY REACH                  */}
+        {/* ================================================================ */}
+        <section
+          id="weather"
+          className="scroll-mt-14 border-b border-[#C8DCDD] bg-[#F7FAFA] py-16 sm:py-20"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <ChapterHeading
+              number="03"
+              eyebrow="PNW Climate & Acoustics"
+              title="Rain, Wind & Sunshine on Nisqually Reach"
+              lead="Pairing a full year of historical South Puget Sound weather with daily detections answers the classic Pacific Northwest question: do birds actually go quiet in the rain — and who keeps singing right through it?"
+            />
+
+            <div data-reveal>
+              <WeatherCorrelationSection
+                weather={data.weather}
+                speciesMap={speciesMap}
+                onSelectSpecies={setSelectedSpeciesName}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================================ */}
+        {/* CHART 04: THE GREAT MIGRATION CALENDAR                           */}
         {/* ================================================================ */}
         <section
           id="migration"
@@ -570,7 +598,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
           <NisquallyChartBackdrop variant="waterline" />
           <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
             <ChapterHeading
-              number="03"
+              number="04"
               eyebrow="Seasonal Turnover"
               title="The Nisqually Reach Migration Calendar"
               lead="Where the Nisqually Delta opens into South Puget Sound, the shoreline becomes a seasonal crossroads — summer breeders pouring in from the tropics, brief spring stopover waves, October's Arctic highway, and hummingbirds that flip the calendar upside down."
@@ -587,7 +615,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         </section>
 
         {/* ================================================================ */}
-        {/* CHART 04: THE REGULARS & LOYAL NEIGHBORS                         */}
+        {/* CHART 05: THE REGULARS & LOYAL NEIGHBORS                         */}
         {/* ================================================================ */}
         <section
           id="regulars"
@@ -595,7 +623,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <ChapterHeading
-              number="04"
+              number="05"
               eyebrow="Shoreline Cast"
               title="The Regulars & The Loyal Neighbors"
               lead="Who talks the most — and who shows up every single week across the Reach? Comparing raw call volume against unique days present separates the loudest songbirds from the most steadfast coastal residents."
@@ -616,7 +644,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         </section>
 
         {/* ================================================================ */}
-        {/* CHART 05: WHO HANGS OUT TOGETHER? (SOCIAL NETWORK)               */}
+        {/* CHART 06: WHO HANGS OUT TOGETHER? (SOCIAL NETWORK)               */}
         {/* ================================================================ */}
         <section
           id="social"
@@ -624,7 +652,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <ChapterHeading
-              number="05"
+              number="06"
               eyebrow="Flock Ecology"
               title="Who Hangs Out Together?"
               lead="Measuring which birds appear inside the exact same 5-minute window far more often than random chance reveals classic South Puget Sound mixed-species foraging flocks moving through the shoreline conifers."
@@ -643,7 +671,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         </section>
 
         {/* ================================================================ */}
-        {/* CHART 06: THE NIGHT SHIFT (ABYSSAL NIGHT WATCH)                  */}
+        {/* CHART 07: THE NIGHT SHIFT (ABYSSAL NIGHT WATCH)                  */}
         {/* ================================================================ */}
         <section
           id="night-shift"
@@ -656,7 +684,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
           />
           <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
             <ChapterHeading
-              number="06"
+              number="07"
               eyebrow="Night Watch"
               title="The Night Shift: Owls & Midnight Migrations"
               lead={`Long after the daytime chorus falls silent, a second shift takes over Nisqually Reach — ${data.nightShift.owls.length} owl species calling from the shoreline woods, and Arctic geese, swans, and ducks crossing the dark water overhead.`}
@@ -675,7 +703,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         </section>
 
         {/* ================================================================ */}
-        {/* CHART 07: THE RAPTOR REPORT                                      */}
+        {/* CHART 08: THE RAPTOR REPORT                                      */}
         {/* ================================================================ */}
         <section
           id="raptors"
@@ -684,7 +712,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
           <NisquallyChartBackdrop variant="waterline" />
           <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
             <ChapterHeading
-              number="07"
+              number="08"
               eyebrow="Birds of Prey"
               title="The Raptor Report: Who Rules Nisqually Reach?"
               lead={`${data.raptors.length} diurnal raptor species patrolled the shoreline skies this year — anchored by resident Bald Eagles heard nearly every day, summer Ospreys diving into the Reach, and swift falcons riding coastal thermals.`}
@@ -701,7 +729,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         </section>
 
         {/* ================================================================ */}
-        {/* CHART 08: RARE, STRANGE & UNEXPECTED VISITORS                    */}
+        {/* CHART 09: RARE, STRANGE & UNEXPECTED VISITORS                    */}
         {/* ================================================================ */}
         <section
           id="rarities"
@@ -709,7 +737,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <ChapterHeading
-              number="08"
+              number="09"
               eyebrow="Delta Stopover Spotlight"
               title="Rare, Strange & Unexpected Visitors"
               lead="The magic of listening beside the Nisqually Delta is never knowing who will stop to rest — from Siberian Eurasian Wigeons and Arctic Black Scoters to tiny resident owls and a surprise June Gray Catbird. Listen to up to 10 clips of every mystery call and decide for yourself!"
@@ -729,7 +757,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         </section>
 
         {/* ================================================================ */}
-        {/* CHART 09: CONSERVATION & ENDANGERED COMEBACK STORIES             */}
+        {/* CHART 10: CONSERVATION & ENDANGERED COMEBACK STORIES             */}
         {/* ================================================================ */}
         <section
           id="conservation"
@@ -738,7 +766,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
           <NisquallyChartBackdrop variant="waterline" />
           <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
             <ChapterHeading
-              number="09"
+              number="10"
               eyebrow="Conservation & Recovery"
               title="At-Risk Visitors & Endangered Comeback Stories"
               lead="Listening alongside the protected waters of Nisqually Reach reveals birds facing real conservation pressure — alongside three remarkable species that fought their way back from the brink. Plus, hear every clip of five low-confidence threatened and endangered cameos and judge for yourself."
@@ -756,7 +784,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         </section>
 
         {/* ================================================================ */}
-        {/* CHART 10: INTERACTIVE NISQUALLY REACH FIELD GUIDE                */}
+        {/* CHART 11: INTERACTIVE NISQUALLY REACH FIELD GUIDE                */}
         {/* ================================================================ */}
         <section
           id="field-guide"
@@ -764,7 +792,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <ChapterHeading
-              number="10"
+              number="11"
               eyebrow="Complete Index"
               title="The Nisqually Reach Field Guide"
               lead="Every bird detected across the entire year — searchable, sortable, and linked directly to eBird. Select any species to open its photo, seasonal curve, 24-hour clock, and top 3 highest-confidence recordings."
@@ -814,6 +842,8 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
               <p>
                 Nisqually Reach coastline and island vectors sourced from the{" "}
                 <strong className="text-[#EFF5F4]">U.S. Census TIGERweb Hydro</strong> dataset.
+                Historical daily weather sourced from{" "}
+                <strong className="text-[#EFF5F4]">Open-Meteo (ERA5 reanalysis)</strong>.
                 Astronomical sunrise and sunset curves computed for 47.1°N. Species photographs
                 attributed on each Field Card; exact home coordinates omitted for privacy.
               </p>
@@ -821,6 +851,10 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
                 <span className="inline-flex items-center gap-1">
                   <Sun className="h-3.5 w-3.5 text-[#C78D3E]" aria-hidden="true" />
                   Dawn Chorus
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <CloudRain className="h-3.5 w-3.5 text-[#5A9AA6]" aria-hidden="true" />
+                  Weather Archive
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Moon className="h-3.5 w-3.5 text-[#7AB3BA]" aria-hidden="true" />

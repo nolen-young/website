@@ -256,6 +256,114 @@ export interface ConservationPossibleItem {
   clips: AudioClip[];
 }
 
+export interface WeatherBucket {
+  label: string;
+  range: string;
+  days: number;
+  medianCalls: number;
+  avgRelCallsPct: number;
+  avgRelSpeciesPct: number;
+}
+
+export interface WeatherSeasonComparison {
+  season: string;
+  dryDays: number;
+  wetDays: number;
+  dryAvgCalls: number;
+  wetAvgCalls: number;
+  dryAvgSpecies: number;
+  wetAvgSpecies: number;
+  diffPct: number;
+}
+
+export interface WeatherTempBucket {
+  label: string;
+  days: number;
+  avgCalls: number;
+  medianCalls: number;
+  avgSpecies: number;
+}
+
+export interface WeatherStormRebound {
+  date: string;
+  nextDate: string;
+  precip: number;
+  gustMax: number;
+  stormCalls: number;
+  stormBaselinePct: number;
+  nextCalls: number;
+  nextPrecip: number;
+  note: string;
+}
+
+export interface WeatherSpeciesAffinity {
+  name: string;
+  wetDryPct: number;
+  wetCalls: number;
+  expectedWetCalls: number;
+  totalDetections: number;
+  blurb: string;
+}
+
+export interface WeatherDailyPoint {
+  date: string;
+  detections: number;
+  species: number;
+  baseline: number;
+  relPct: number;
+  precip: number;
+  tmax: number;
+  tmin: number;
+  gust: number;
+  sunHrs: number;
+}
+
+export interface WeatherNotableDay {
+  tag: string;
+  date: string;
+  detections: number;
+  species: number;
+  tmax: number;
+  tmin: number;
+  precip: number;
+  gust: number;
+  sunHrs: number;
+}
+
+export interface WeatherAnalytics {
+  source: string;
+  summary: {
+    totalRainInches: number;
+    rainyDays: number;
+    heavyRainDays: number;
+    windyDays: number;
+    drizzleRelPct: number;
+    downpourRelPct: number;
+    downpourDropPct: number;
+    springSunnyAvg: number;
+    springRainyAvg: number;
+    springBoostPct: number;
+    reboundStormMedian: number;
+    reboundNextMedian: number;
+    reboundLiftPct: number;
+    reboundPairCount: number;
+    rainCorrDetrended: number;
+    speciesRainCorrDetrended: number;
+    activeDaysAnalyzed: number;
+  };
+  rainBuckets: WeatherBucket[];
+  windBuckets: WeatherBucket[];
+  seasonalComparison: WeatherSeasonComparison[];
+  springTempBuckets: WeatherTempBucket[];
+  stormRebounds: WeatherStormRebound[];
+  speciesAffinity: {
+    rainLovers: WeatherSpeciesAffinity[];
+    fairWeather: WeatherSpeciesAffinity[];
+  };
+  notableDays: WeatherNotableDay[];
+  daily: WeatherDailyPoint[];
+}
+
 export interface BirdsDataset {
   generatedAt: string;
   station: {
@@ -297,6 +405,7 @@ export interface BirdsDataset {
     hourlyTotals: number[];
     earlyBirds: EarlyBirdItem[];
   };
+  weather: WeatherAnalytics;
   migration: MigrationGroup[];
   regulars: {
     topByVolume: string[];
