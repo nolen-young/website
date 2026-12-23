@@ -28,7 +28,7 @@ const OG_IMAGE_URL =
 export const metadata: Metadata = {
   title: "A Year on Nisqually Reach | Acoustic Field Report (PUC-20014)",
   description:
-    "279,994 bird calls analyzed across a full year on Nisqually Reach in South Puget Sound, Washington — dawn chorus rhythms over Anderson Island, Pacific Flyway migrations, resident raptors, midnight owls, and conservation stories.",
+    "279,908 bird calls analyzed across a full year on Nisqually Reach in South Puget Sound, Washington — dawn chorus rhythms over Anderson Island, Pacific Flyway migrations, resident raptors, midnight owls, and conservation stories.",
   openGraph: {
     title: "A Year on Nisqually Reach | Acoustic Field Report",
     description:

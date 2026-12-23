@@ -42,6 +42,11 @@ def _load_station_coords() -> tuple[float, float]:
 
 LAT, LON = _load_station_coords()
 
+# Confirmed non-bird false positives excluded completely from all analytics & UI
+EXCLUDED_NON_BIRD_SPECIES: set[str] = {
+    "Wild Turkey",  # Manual ear audit confirmed all recordings are barking seals
+}
+
 # Curated candidate species for the user's manual ear-verification pass:
 # Includes the most compelling rare/unusual Washington visitors, secretive owls/rails,
 # AND suspected AI false positives so the user can confirm/reject them by ear.
@@ -309,7 +314,7 @@ def main() -> int:
     # Determine which species the user explicitly rejected (none initially, unless edited)
     rejected_names = {
         name for name, item in existing_verifications.items() if item.get("status") == "rejected"
-    }
+    } | EXCLUDED_NON_BIRD_SPECIES
 
     # Pass 1: Aggregate all detections
     total_raw = 0

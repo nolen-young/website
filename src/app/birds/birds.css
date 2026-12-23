@@ -317,7 +317,7 @@ dialog.birds-modal::backdrop {
   display: none;
 }
 
-/* Defer off-screen layout/paint for the 174-row Field Guide table */
+/* Defer off-screen layout/paint for the 173-row Field Guide table */
 #field-guide {
   content-visibility: auto;
   contain-intrinsic-size: 1px 1200px;
