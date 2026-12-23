@@ -592,7 +592,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
         </section>
 
         {/* ================================================================ */}
-        {/* CHART 04: TIDES & SALT FLATS ON NISQUALLY REACH                  */}
+        {/* CHART 04: TIDES & TIDAL FLATS ON NISQUALLY REACH                 */}
         {/* ================================================================ */}
         <section
           id="tides"
@@ -601,7 +601,7 @@ export function BirdsWrappedApp({ data = DEFAULT_DATA }: BirdsWrappedAppProps) {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <ChapterHeading
               number="04"
-              eyebrow="Estuary & Salt Flats"
+              eyebrow="Estuary & Tidal Flats"
               title="Tides of Nisqually Reach: Low Water, Loud Flats"
               lead="Across a 17.5-foot Puget Sound tidal swing, estuary birds come alive as the Nisqually flats drain — while forest songbirds serve as the perfect flat placebo proving the signal is genuinely tidal."
             />

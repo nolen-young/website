@@ -88,7 +88,7 @@ export function TidesSection({
   return (
     <div className="space-y-8">
       {/* 4-Card Summary Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#C8DCDD] bg-white p-4 shadow-xs sm:p-5">
           <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#265D73]">
             <Waves className="h-4 w-4 shrink-0 text-[#3B82A6]" aria-hidden="true" />
@@ -97,47 +97,47 @@ export function TidesSection({
           <div className="birds-mono mt-2 text-2xl font-bold text-[#0A222E] sm:text-3xl">
             {station.swingFt.toFixed(1)} ft
           </div>
-          <p className="mt-1 text-xs text-[#45606C]">
-            {station.minFt.toFixed(1)} ft minus → +{station.maxFt.toFixed(1)} ft MLLW
+          <p className="mt-1 text-xs leading-relaxed text-[#45606C]">
+            Swings from {station.minFt.toFixed(1)} ft minus tides (exposed tidal flats) to +{station.maxFt.toFixed(1)} ft high water.
           </p>
         </div>
 
         <div className="rounded-2xl border border-[#C8DCDD] bg-white p-4 shadow-xs sm:p-5">
           <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#1F7060]">
             <TrendingDown className="h-4 w-4 shrink-0 text-[#2A8C78]" aria-hidden="true" />
-            <span>Waterbirds (Minus)</span>
+            <span>Waterbirds · Minus Tide</span>
           </div>
           <div className="birds-mono mt-2 text-2xl font-bold text-[#0A222E] sm:text-3xl">
             {summary.waterbirdsMinusPct}%
           </div>
-          <p className="mt-1 text-xs text-[#45606C]">
-            vs. <strong>{summary.waterbirdsHighPct}%</strong> at high tide (χ²={summary.waterbirdsChi2})
+          <p className="mt-1 text-xs leading-relaxed text-[#45606C]">
+            of average-tide activity when minus tides (&lt;0 ft) expose the flats — vs. <strong>{summary.waterbirdsHighPct}%</strong> at high tide.
           </p>
         </div>
 
         <div className="rounded-2xl border border-[#C8DCDD] bg-white p-4 shadow-xs sm:p-5">
           <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#B84F36]">
             <Anchor className="h-4 w-4 shrink-0 text-[#D4664A]" aria-hidden="true" />
-            <span>Glaucous Gull Peak</span>
+            <span>Glaucous Gull · Minus Tide</span>
           </div>
           <div className="birds-mono mt-2 text-2xl font-bold text-[#0A222E] sm:text-3xl">
             {summary.gullMinusPct}%
           </div>
-          <p className="mt-1 text-xs text-[#45606C]">
-            {summary.gullEbbPct}% on ebb vs. {summary.gullFloodPct}% on flood tide
+          <p className="mt-1 text-xs leading-relaxed text-[#45606C]">
+            of average-tide activity at minus tide (~2.5× normal) — and 2× more active on falling ebb (<strong>{summary.gullEbbPct}%</strong>) vs. flood (<strong>{summary.gullFloodPct}%</strong>).
           </p>
         </div>
 
         <div className="rounded-2xl border border-[#C8DCDD] bg-white p-4 shadow-xs sm:p-5">
           <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0F3545]">
             <Compass className="h-4 w-4 shrink-0 text-[#5A9AA6]" aria-hidden="true" />
-            <span>Forest Placebo</span>
+            <span>Forest Songbirds · Control</span>
           </div>
           <div className="birds-mono mt-2 text-2xl font-bold text-[#0A222E] sm:text-3xl">
             {summary.songbirdsLowPct}%
           </div>
-          <p className="mt-1 text-xs text-[#45606C]">
-            Low {summary.songbirdsLowPct}% · Mid {summary.songbirdsMidPct}% · High {summary.songbirdsHighPct}% (flat!)
+          <p className="mt-1 text-xs leading-relaxed text-[#45606C]">
+            of average-tide activity at low tide ({summary.songbirdsMidPct}% mid, {summary.songbirdsHighPct}% high) — forest birds ignore the tide.
           </p>
         </div>
       </div>
@@ -506,7 +506,7 @@ export function TidesSection({
       <div>
         <div className="mb-4">
           <div className="birds-mono text-xs font-semibold uppercase tracking-widest text-[#1F7060]">
-            Salt-Flat Regulars
+            Tidal-Flat Regulars
           </div>
           <h3 className="birds-display mt-1 text-2xl font-semibold text-[#0A222E] sm:text-3xl">
             Standout Tidal Specialists
