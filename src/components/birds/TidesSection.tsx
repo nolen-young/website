@@ -611,7 +611,7 @@ export function TidesSection({
 
       {/* Methodology Footnote */}
       <p className="rounded-xl border border-[#C8DCDD] bg-white/80 px-4 py-3 text-xs leading-relaxed text-[#45606C]">
-        <strong className="text-[#0A222E]">How we avoided fake tidal correlations:</strong> In Puget Sound, summer low tides fall during daytime and winter low tides fall at night. Every percentage above compares <strong>binary presence-hours</strong> (max 1 count per species per hour, eliminating single-flock burst spikes) strictly against the average for that <strong>exact same month and hour of day</strong> across {summary.activeHoursAnalyzed.toLocaleString()} hours using{" "}
+        <strong className="text-[#0A222E]">How I avoided fake tidal correlations:</strong> In Puget Sound, summer low tides fall during daytime and winter low tides fall at night. Every percentage above compares <strong>binary presence-hours</strong> (max 1 count per species per hour, eliminating single-flock burst spikes) strictly against the average for that <strong>exact same month and hour of day</strong> across {summary.activeHoursAnalyzed.toLocaleString()} hours using{" "}
         <strong>NOAA CO-OPS Station {station.id} ({station.name})</strong>.
       </p>
     </div>

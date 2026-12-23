@@ -160,13 +160,13 @@ VERIFICATION_CANDIDATES: list[dict[str, str]] = [
         "name": "Rook",
         "category": "Suspected AI False Positive",
         "why": "2 detections on Mar 15 (conf 0.81). Rooks are Eurasian corvids not found in Washington — almost certainly a crow/raven false positive.",
-        "listen_for": "Confirm whether this is actually an American Crow or Common Raven cawing so we can cleanly exclude it.",
+        "listen_for": "Confirm whether this is actually an American Crow or Common Raven cawing so I can cleanly exclude it.",
     },
     {
         "name": "European Robin",
         "category": "Suspected AI False Positive",
         "why": "1 low-confidence detection (Jan 10, conf 0.52). Native to Europe — almost certainly an AI misfire on a local songbird.",
-        "listen_for": "Confirm whether this is a local songbird/ambient noise so we can cleanly exclude it.",
+        "listen_for": "Confirm whether this is a local songbird/ambient noise so I can cleanly exclude it.",
     },
 ]
 
@@ -1976,7 +1976,7 @@ def main() -> int:
         "Glaucous-winged Gull": "Undisputed king of the exposed flats — nearly 2.5× more likely at minus tide, rushing in on the ebb as shellfish uncover.",
         "Bald Eagle": "Patrols the receding Nisqually flats to snatch stranded fish and scavenge gull catches before water floods back in.",
         "American Wigeon": "Grazing winter flocks descend on exposed eelgrass beds and salt marshes right as water drains below 5 feet.",
-        "Eurasian Wigeon": "Our verified Siberian visitor keeps the exact same low-tide grazing schedule alongside American Wigeon flocks.",
+        "Eurasian Wigeon": "This verified Siberian visitor keeps the exact same low-tide grazing schedule alongside American Wigeon flocks.",
         "Mallard": "Moves out onto newly uncovered mudflat channels and shallow tidal pools to dabble during low water.",
         "Caspian Tern": "Plunge-dives along shallow low-tide sandbars and channels where small baitfish concentrate.",
     }

@@ -357,7 +357,7 @@ export function ConservationSection({
             of these five threatened or endangered species triggered only 1–3 low-to-moderate
             confidence AI detections all year. Rare-bird audio models can mistake distant gulls,
             sparrows, or background noise for listed species — so instead of claiming them as
-            confirmed, we included <strong>every single recording</strong> below with boosted audio
+            confirmed, I included <strong>every single recording</strong> below with boosted audio
             and reference links so you can listen and decide for yourself!
           </p>
         </div>

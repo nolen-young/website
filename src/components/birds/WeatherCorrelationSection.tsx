@@ -214,7 +214,7 @@ export function WeatherCorrelationSection({
               Do Birds Actually Go Quiet in the Rain?
             </h3>
             <p className="mt-1 max-w-2xl text-sm text-[#45606C]">
-              <strong>Yes — but only in real downpours and gales.</strong> Comparing each day against its local 21-day seasonal baseline removes the spring migration curve so we measure true weather impact across {summary.activeDaysAnalyzed} active days.
+              <strong>Yes — but only in real downpours and gales.</strong> Comparing each day against its local 21-day seasonal baseline removes the spring migration curve so I can measure true weather impact across {summary.activeDaysAnalyzed} active days.
             </p>
           </div>
 
