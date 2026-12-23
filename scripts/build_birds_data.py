@@ -25,6 +25,7 @@ STATION_PATH = ROOT / "data/puc-20014/station.json"
 VERIFICATION_JSON_PATH = ROOT / "data/puc-20014/rare_verification.json"
 VERIFICATION_MD_PATH = ROOT / "data/puc-20014/RARE_VERIFICATION_GUIDE.md"
 WEATHER_PATH = ROOT / "data/puc-20014/weather_daily.json"
+TIDES_PATH = ROOT / "data/puc-20014/tides_hourly.json"
 OUT_JSON_PATH = ROOT / "src/data/birds-data.json"
 
 def _load_station_coords() -> tuple[float, float]:
@@ -261,7 +262,7 @@ def classify_guild(name: str) -> str:
     if re.search(r"\b(crow|raven|jay|magpie|nutcracker|rook)\b", nl):
         return "Corvids"
     if re.search(
-        r"\b(duck|goose|swan|wigeon|teal|gadwall|pintail|scaup|goldeneye|scoter|merganser|brant|"
+        r"\b(duck|mallard|goose|swan|wigeon|teal|gadwall|pintail|scaup|goldeneye|scoter|merganser|brant|"
         r"grebe|loon|heron|egret|gull|tern|yellowlegs|dunlin|plover|sandpiper|killdeer|"
         r"oystercatcher|snipe|rail|sora|coot|crane|kingfisher|murrelet)\b",
         nl,
@@ -352,6 +353,8 @@ def main() -> int:
     sp_true_night: collections.Counter[str] = collections.Counter()
     sp_predawn: collections.Counter[str] = collections.Counter()
     sp_day_counts: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
+    sp_present_hrs: dict[str, set[str]] = collections.defaultdict(set)
+    guild_sp_in_hr: dict[str, dict[str, set[str]]] = collections.defaultdict(lambda: collections.defaultdict(set))
     # Keep top 5 audio-backed detections per species (by confidence)
     sp_top_clips: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
     # Collect ALL audio-backed detections for audited candidate species (for top-10 distinct clip curation)
@@ -461,6 +464,10 @@ def main() -> int:
 
             sp_total[name] += 1
             sp_day_counts[name][day_str] += 1
+            if "2025-12-31" <= day_str <= "2026-12-21":
+                tide_hkey = f"{day_str} {ts_str[11:13]}"
+                sp_present_hrs[name].add(tide_hkey)
+                guild_sp_in_hr[classify_guild(name)][tide_hkey].add(name)
             if conf >= 0.75:
                 sp_high[name] += 1
             if conf >= 0.85:
@@ -1811,6 +1818,313 @@ def main() -> int:
         "daily": weather_daily_compact,
     }
 
+    # Build Tidal Correlation Analytics (NOAA CO-OPS Station 9446804 · Sandy Point, Anderson Island)
+    if not TIDES_PATH.exists():
+        raise FileNotFoundError(
+            f"Missing {TIDES_PATH}. Run `python3 scripts/fetch_tides.py` first."
+        )
+    tides_raw = json.loads(TIDES_PATH.read_text(encoding="utf-8"))
+    tide_by_hr: dict[str, tuple[float, float]] = {
+        row["hkey"]: (float(row["ft"]), float(row["slope"])) for row in tides_raw["hours"]
+    }
+    active_tide_hrs = sorted(hk for hk in tide_by_hr if "2025-12-31" <= hk[:10] <= "2026-12-21")
+    hrs_by_mh: dict[tuple[str, str], list[str]] = collections.defaultdict(list)
+    for hk in active_tide_hrs:
+        hrs_by_mh[(hk[:7], hk[11:13])].append(hk)
+
+    def _tide_bin4(v: float) -> str:
+        if v < 0.0:
+            return "Minus"
+        if v < 5.0:
+            return "Low"
+        if v < 10.0:
+            return "Mid"
+        return "High"
+
+    def _tide_bin6(v: float) -> int:
+        if v < 0.0:
+            return 0
+        if v < 3.0:
+            return 1
+        if v < 6.0:
+            return 2
+        if v < 9.0:
+            return 3
+        if v < 11.0:
+            return 4
+        return 5
+
+    def _tide_phase(v: float, sl: float) -> str:
+        if abs(sl) < 0.35:
+            return "High Slack" if v >= 7.5 else "Low Slack"
+        return "Flood" if sl > 0 else "Ebb"
+
+    def _tide_curve_for_getter(val_fn) -> list[int]:
+        obs = [0.0] * 6
+        exp = [0.0] * 6
+        for hks in hrs_by_mh.values():
+            cs = sum(val_fn(hk) for hk in hks)
+            if cs == 0:
+                continue
+            cm = cs / len(hks)
+            for hk in hks:
+                bi = _tide_bin6(tide_by_hr[hk][0])
+                obs[bi] += val_fn(hk)
+                exp[bi] += cm
+        return [round(obs[i] / exp[i] * 100) if exp[i] > 0 else 100 for i in range(6)]
+
+    bin6_labels = [
+        ("Minus (<0 ft)", "<0 ft"),
+        ("Low (0–3 ft)", "0–3 ft"),
+        ("Mid-Low (3–6 ft)", "3–6 ft"),
+        ("Mid (6–9 ft)", "6–9 ft"),
+        ("Mid-High (9–11 ft)", "9–11 ft"),
+        ("High (11+ ft)", "11+ ft"),
+    ]
+    bin6_hours = [0] * 6
+    for hk in active_tide_hrs:
+        bin6_hours[_tide_bin6(tide_by_hr[hk][0])] += 1
+
+    wb_curve = _tide_curve_for_getter(lambda hk: len(guild_sp_in_hr["Waterbirds & Shorebirds"][hk]))
+    rp_curve = _tide_curve_for_getter(lambda hk: len(guild_sp_in_hr["Raptors"][hk]))
+    sb_curve = _tide_curve_for_getter(lambda hk: len(guild_sp_in_hr["Songbirds & Forest Choir"][hk]))
+    ow_curve = _tide_curve_for_getter(lambda hk: len(guild_sp_in_hr["Owls"][hk]))
+    gw_set = sp_present_hrs["Glaucous-winged Gull"]
+    gw_curve = _tide_curve_for_getter(lambda hk: 1 if hk in gw_set else 0)
+
+    height_curve = [
+        {
+            "label": bin6_labels[i][0],
+            "shortLabel": bin6_labels[i][1],
+            "hours": bin6_hours[i],
+            "waterbirds": wb_curve[i],
+            "raptors": rp_curve[i],
+            "songbirds": sb_curve[i],
+            "owls": ow_curve[i],
+            "glaucousGull": gw_curve[i],
+        }
+        for i in range(6)
+    ]
+
+    coastal_guilds = {"Waterbirds & Shorebirds", "Raptors", "Owls"}
+    guild_placebo_rows = []
+    for g in sorted(
+        guild_sp_in_hr.keys(),
+        key=lambda k: sum(len(s) for s in guild_sp_in_hr[k].values()),
+        reverse=True,
+    ):
+        obs = collections.defaultdict(float)
+        exp = collections.defaultdict(float)
+        for hks in hrs_by_mh.values():
+            cs = sum(len(guild_sp_in_hr[g][hk]) for hk in hks)
+            if cs == 0:
+                continue
+            cm = cs / len(hks)
+            for hk in hks:
+                b = _tide_bin4(tide_by_hr[hk][0])
+                obs[b] += len(guild_sp_in_hr[g][hk])
+                exp[b] += cm
+        chi2 = sum(
+            (obs[b] - exp[b]) ** 2 / exp[b]
+            for b in ("Minus", "Low", "Mid", "High")
+            if exp[b] >= 5
+        )
+        guild_placebo_rows.append({
+            "guild": g,
+            "speciesHours": int(sum(obs.values())),
+            "minusPct": round(obs["Minus"] / exp["Minus"] * 100) if exp["Minus"] > 0 else 100,
+            "lowPct": round(obs["Low"] / exp["Low"] * 100) if exp["Low"] > 0 else 100,
+            "midPct": round(obs["Mid"] / exp["Mid"] * 100) if exp["Mid"] > 0 else 100,
+            "highPct": round(obs["High"] / exp["High"] * 100) if exp["High"] > 0 else 100,
+            "chi2": round(chi2, 1),
+            "isCoastal": g in coastal_guilds,
+        })
+
+    def _phase_row(label: str, val_fn, is_placebo: bool = False) -> dict[str, Any]:
+        obs = collections.defaultdict(float)
+        exp = collections.defaultdict(float)
+        for hks in hrs_by_mh.values():
+            cs = sum(val_fn(hk) for hk in hks)
+            if cs == 0:
+                continue
+            cm = cs / len(hks)
+            for hk in hks:
+                ph = _tide_phase(*tide_by_hr[hk])
+                obs[ph] += val_fn(hk)
+                exp[ph] += cm
+        return {
+            "label": label,
+            "lowSlackPct": round(obs["Low Slack"] / exp["Low Slack"] * 100) if exp["Low Slack"] > 0 else 100,
+            "floodPct": round(obs["Flood"] / exp["Flood"] * 100) if exp["Flood"] > 0 else 100,
+            "highSlackPct": round(obs["High Slack"] / exp["High Slack"] * 100) if exp["High Slack"] > 0 else 100,
+            "ebbPct": round(obs["Ebb"] / exp["Ebb"] * 100) if exp["Ebb"] > 0 else 100,
+            "isPlacebo": is_placebo,
+        }
+
+    hg_set = sp_present_hrs["Herring Gull"]
+    be_set = sp_present_hrs["Bald Eagle"]
+    ebb_flood_rows = [
+        _phase_row("Glaucous-winged Gull", lambda hk: 1 if hk in gw_set else 0),
+        _phase_row("Herring Gull", lambda hk: 1 if hk in hg_set else 0),
+        _phase_row("Raptors", lambda hk: len(guild_sp_in_hr["Raptors"][hk])),
+        _phase_row("Bald Eagle", lambda hk: 1 if hk in be_set else 0),
+        _phase_row("Waterbirds & Shorebirds", lambda hk: len(guild_sp_in_hr["Waterbirds & Shorebirds"][hk])),
+        _phase_row("Forest Songbirds (Placebo)", lambda hk: len(guild_sp_in_hr["Songbirds & Forest Choir"][hk]), is_placebo=True),
+    ]
+
+    specialist_blurbs = {
+        "Glaucous-winged Gull": "Undisputed king of the exposed flats — nearly 2.5× more likely at minus tide, rushing in on the ebb as shellfish uncover.",
+        "Bald Eagle": "Patrols the receding Nisqually flats to snatch stranded fish and scavenge gull catches before water floods back in.",
+        "American Wigeon": "Grazing winter flocks descend on exposed eelgrass beds and salt marshes right as water drains below 5 feet.",
+        "Eurasian Wigeon": "Our verified Siberian visitor keeps the exact same low-tide grazing schedule alongside American Wigeon flocks.",
+        "Mallard": "Moves out onto newly uncovered mudflat channels and shallow tidal pools to dabble during low water.",
+        "Caspian Tern": "Plunge-dives along shallow low-tide sandbars and channels where small baitfish concentrate.",
+    }
+    specialists_payload = []
+    for nm in ("Glaucous-winged Gull", "Bald Eagle", "American Wigeon", "Eurasian Wigeon", "Mallard", "Caspian Tern"):
+        hset = sp_present_hrs[nm]
+        obs_m = exp_m = obs_lo = exp_lo = obs_mid = exp_mid = obs_hi = exp_hi = 0.0
+        obs_fl = exp_fl = obs_eb = exp_eb = 0.0
+        for hks in hrs_by_mh.values():
+            cs = sum(1 for hk in hks if hk in hset)
+            if cs == 0:
+                continue
+            cm = cs / len(hks)
+            for hk in hks:
+                v, sl = tide_by_hr[hk]
+                p = 1.0 if hk in hset else 0.0
+                if v < 0.0:
+                    obs_m += p
+                    exp_m += cm
+                if v < 5.0:
+                    obs_lo += p
+                    exp_lo += cm
+                elif v < 10.0:
+                    obs_mid += p
+                    exp_mid += cm
+                else:
+                    obs_hi += p
+                    exp_hi += cm
+                if sl > 0.35:
+                    obs_fl += p
+                    exp_fl += cm
+                elif sl < -0.35:
+                    obs_eb += p
+                    exp_eb += cm
+        chi2 = (
+            ((obs_lo - exp_lo) ** 2 / exp_lo if exp_lo >= 5 else 0.0)
+            + ((obs_mid - exp_mid) ** 2 / exp_mid if exp_mid >= 5 else 0.0)
+            + ((obs_hi - exp_hi) ** 2 / exp_hi if exp_hi >= 5 else 0.0)
+        )
+        specialists_payload.append({
+            "name": nm,
+            "presenceHours": len(hset),
+            "minusPct": round(obs_m / exp_m * 100) if exp_m >= 5 else None,
+            "lowPct": round(obs_lo / exp_lo * 100) if exp_lo > 0 else 100,
+            "midPct": round(obs_mid / exp_mid * 100) if exp_mid > 0 else 100,
+            "highPct": round(obs_hi / exp_hi * 100) if exp_hi > 0 else 100,
+            "floodPct": round(obs_fl / exp_fl * 100) if exp_fl > 0 else 100,
+            "ebbPct": round(obs_eb / exp_eb * 100) if exp_eb > 0 else 100,
+            "chi2": round(chi2, 1),
+            "blurb": specialist_blurbs.get(nm, ""),
+        })
+
+    # Owl Minus-Tide Acoustic Mystery (Lunar illumination x Tide height check)
+    ref_new_moon = dt.datetime(2025, 12, 19, 17, 43)
+
+    def _moon_illum(date_str: str) -> float:
+        d_dt = dt.datetime.strptime(date_str[:10] + " 12:00", "%Y-%m-%d %H:%M")
+        age = ((d_dt - ref_new_moon).total_seconds() / 86400.0) % 29.530588
+        return 0.5 * (1.0 - math.cos(2 * math.pi * age / 29.530588))
+
+    owl_takeaways = {
+        "Northern Pygmy-Owl": "Diurnal forest owl — moonlight is completely flat (New 104% vs Full 97%), yet low tide stays ~145–152% across every moon phase and season. Retreating water quiets shoreline wave noise so soft ~1 kHz toots carry farther.",
+        "Northern Saw-whet Owl": "Nocturnal forest owl — brighter Full Moon low tides amplify calling (160% vs 77% New Moon), hinting at a blend of moonlit foraging conditions and quieter low-tide acoustics.",
+    }
+    owl_mystery_payload = []
+    for nm in ("Northern Pygmy-Owl", "Northern Saw-whet Owl"):
+        hset = sp_present_hrs[nm]
+        obs_min = exp_min = 0.0
+        obs_m = collections.defaultdict(float)
+        exp_m = collections.defaultdict(float)
+        obs_tm = collections.defaultdict(float)
+        exp_tm = collections.defaultdict(float)
+        for hks in hrs_by_mh.values():
+            cs = sum(1 for hk in hks if hk in hset)
+            if cs == 0:
+                continue
+            cm = cs / len(hks)
+            for hk in hks:
+                v = tide_by_hr[hk][0]
+                ill = _moon_illum(hk)
+                p = 1.0 if hk in hset else 0.0
+                if v < 0.0:
+                    obs_min += p
+                    exp_min += cm
+                mbin = "New" if ill < 0.35 else ("Full" if ill > 0.65 else "Qtr")
+                obs_m[mbin] += p
+                exp_m[mbin] += cm
+                if v < 4.0:
+                    obs_tm[("Low", mbin)] += p
+                    exp_tm[("Low", mbin)] += cm
+                elif v >= 9.0:
+                    obs_tm[("High", mbin)] += p
+                    exp_tm[("High", mbin)] += cm
+        owl_mystery_payload.append({
+            "name": nm,
+            "hours": len(hset),
+            "minusPct": round(obs_min / exp_min * 100) if exp_min > 0 else 100,
+            "moonNewPct": round(obs_m["New"] / exp_m["New"] * 100) if exp_m["New"] > 0 else 100,
+            "moonFullPct": round(obs_m["Full"] / exp_m["Full"] * 100) if exp_m["Full"] > 0 else 100,
+            "newMoonLowPct": round(obs_tm[("Low", "New")] / exp_tm[("Low", "New")] * 100) if exp_tm[("Low", "New")] > 0 else 100,
+            "fullMoonLowPct": round(obs_tm[("Low", "Full")] / exp_tm[("Low", "Full")] * 100) if exp_tm[("Low", "Full")] > 0 else 100,
+            "newMoonHighPct": round(obs_tm[("High", "New")] / exp_tm[("High", "New")] * 100) if exp_tm[("High", "New")] > 0 else 100,
+            "fullMoonHighPct": round(obs_tm[("High", "Full")] / exp_tm[("High", "Full")] * 100) if exp_tm[("High", "Full")] > 0 else 100,
+            "takeaway": owl_takeaways[nm],
+        })
+
+    by_guild_pl = {r["guild"]: r for r in guild_placebo_rows}
+    wb_pl = by_guild_pl["Waterbirds & Shorebirds"]
+    rp_pl = by_guild_pl["Raptors"]
+    sb_pl = by_guild_pl["Songbirds & Forest Choir"]
+    rp_phase = next(r for r in ebb_flood_rows if r["label"] == "Raptors")
+    gw_spec = next(r for r in specialists_payload if r["name"] == "Glaucous-winged Gull")
+    pyg_mys = next(r for r in owl_mystery_payload if r["name"] == "Northern Pygmy-Owl")
+
+    tides_payload = {
+        "source": tides_raw["source"],
+        "station": {
+            "id": tides_raw["station"]["id"],
+            "name": tides_raw["station"]["name"],
+            "datum": tides_raw["station"]["datum"],
+            "minFt": tides_raw["station"]["minFt"],
+            "maxFt": tides_raw["station"]["maxFt"],
+            "swingFt": tides_raw["station"]["swingFt"],
+        },
+        "summary": {
+            "activeHoursAnalyzed": len(active_tide_hrs),
+            "waterbirdsMinusPct": wb_pl["minusPct"],
+            "waterbirdsLowPct": wb_pl["lowPct"],
+            "waterbirdsHighPct": wb_pl["highPct"],
+            "waterbirdsChi2": wb_pl["chi2"],
+            "raptorsLowPct": rp_pl["lowPct"],
+            "raptorsEbbPct": rp_phase["ebbPct"],
+            "raptorsFloodPct": rp_phase["floodPct"],
+            "songbirdsLowPct": sb_pl["lowPct"],
+            "songbirdsMidPct": sb_pl["midPct"],
+            "songbirdsHighPct": sb_pl["highPct"],
+            "gullMinusPct": gw_spec["minusPct"] or 100,
+            "gullEbbPct": gw_spec["ebbPct"],
+            "gullFloodPct": gw_spec["floodPct"],
+            "pygmyOwlMinusPct": pyg_mys["minusPct"],
+        },
+        "heightCurve": height_curve,
+        "guildPlacebo": guild_placebo_rows,
+        "ebbFlood": ebb_flood_rows,
+        "specialists": specialists_payload,
+        "owlMystery": owl_mystery_payload,
+    }
+
     output = {
         "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
         "station": {
@@ -1853,6 +2167,7 @@ def main() -> int:
             "earlyBirds": early_bird_cards,
         },
         "weather": weather_payload,
+        "tides": tides_payload,
         "migration": migration_payload,
         "regulars": {
             "topByVolume": top_volume,

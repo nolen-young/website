@@ -364,6 +364,97 @@ export interface WeatherAnalytics {
   daily: WeatherDailyPoint[];
 }
 
+export interface TideHeightBin {
+  label: string;
+  shortLabel: string;
+  hours: number;
+  waterbirds: number;
+  raptors: number;
+  songbirds: number;
+  owls: number;
+  glaucousGull: number;
+}
+
+export interface TideGuildRow {
+  guild: string;
+  speciesHours: number;
+  minusPct: number;
+  lowPct: number;
+  midPct: number;
+  highPct: number;
+  chi2: number;
+  isCoastal: boolean;
+}
+
+export interface TidePhaseRow {
+  label: string;
+  lowSlackPct: number;
+  floodPct: number;
+  highSlackPct: number;
+  ebbPct: number;
+  isPlacebo?: boolean;
+}
+
+export interface TideSpecialist {
+  name: string;
+  presenceHours: number;
+  minusPct: number | null;
+  lowPct: number;
+  midPct: number;
+  highPct: number;
+  floodPct: number;
+  ebbPct: number;
+  chi2: number;
+  blurb: string;
+}
+
+export interface TideOwlMysteryItem {
+  name: string;
+  hours: number;
+  minusPct: number;
+  moonNewPct: number;
+  moonFullPct: number;
+  newMoonLowPct: number;
+  fullMoonLowPct: number;
+  newMoonHighPct: number;
+  fullMoonHighPct: number;
+  takeaway: string;
+}
+
+export interface TideAnalytics {
+  source: string;
+  station: {
+    id: string;
+    name: string;
+    datum: string;
+    minFt: number;
+    maxFt: number;
+    swingFt: number;
+  };
+  summary: {
+    activeHoursAnalyzed: number;
+    waterbirdsMinusPct: number;
+    waterbirdsLowPct: number;
+    waterbirdsHighPct: number;
+    waterbirdsChi2: number;
+    raptorsLowPct: number;
+    raptorsEbbPct: number;
+    raptorsFloodPct: number;
+    songbirdsLowPct: number;
+    songbirdsMidPct: number;
+    songbirdsHighPct: number;
+    gullMinusPct: number;
+    gullEbbPct: number;
+    gullFloodPct: number;
+    pygmyOwlMinusPct: number;
+  };
+  heightCurve: TideHeightBin[];
+  guildPlacebo: TideGuildRow[];
+  ebbFlood: TidePhaseRow[];
+  specialists: TideSpecialist[];
+  owlMystery: TideOwlMysteryItem[];
+}
+
 export interface BirdsDataset {
   generatedAt: string;
   station: {
@@ -406,6 +497,7 @@ export interface BirdsDataset {
     earlyBirds: EarlyBirdItem[];
   };
   weather: WeatherAnalytics;
+  tides: TideAnalytics;
   migration: MigrationGroup[];
   regulars: {
     topByVolume: string[];
