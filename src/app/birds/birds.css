@@ -1,0 +1,324 @@
+/* /birds — Salish Nautical Chart & Tidal Glass bespoke styling */
+
+.birds-page {
+  --nr-abyss: #07161e;
+  --nr-deep: #0a1d26;
+  --nr-slate: #0f3545;
+  --nr-water: #123443;
+  --nr-fog: #f1f6f5;
+  --nr-mist: #e6f0f1;
+  --nr-chart: #f7fafa;
+  --nr-border: #c8dcdd;
+  --nr-ink: #0a222e;
+  --nr-muted: #45606c;
+  --nr-seaglass: #7ab3ba;
+  --nr-teal: #2a8c78;
+  --nr-eelgrass: #3fa88c;
+  --nr-brass: #c78d3e;
+  --nr-madrone: #d4664a;
+  overflow-x: clip;
+  background-color: var(--nr-fog);
+  color: var(--nr-ink);
+}
+
+.birds-ui {
+  font-family: var(--font-nautical-sans), system-ui, -apple-system, sans-serif;
+}
+
+.birds-display {
+  font-family: var(--font-nautical-display), "Iowan Old Style", Georgia, serif;
+  letter-spacing: -0.02em;
+}
+
+.birds-editorial {
+  font-family: var(--font-nautical-sans), system-ui, -apple-system, sans-serif;
+}
+
+.birds-mono {
+  font-family: var(--font-nautical-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sea-glass card elevation helper */
+.nr-glass-card {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 18px 40px rgba(4, 15, 22, 0.34),
+    inset 0 1px 0 rgba(239, 245, 244, 0.14);
+}
+
+/* Accessible skip link */
+.birds-skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 60;
+  padding: 0.65rem 1rem;
+  border-radius: 9999px;
+  background-color: #0a1d26;
+  color: #eff5f4;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 10px 25px rgba(7, 22, 30, 0.38);
+}
+
+/* Native <dialog> modal scroll containment & backdrop */
+dialog.birds-modal:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: min(94vw, 48rem);
+  max-height: min(90dvh, 52rem);
+  overflow: visible;
+}
+
+dialog.birds-modal::backdrop {
+  background: rgba(7, 22, 30, 0.78);
+  backdrop-filter: blur(5px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.birds-modal {
+    transition:
+      opacity 0.22s ease-out,
+      transform 0.22s ease-out,
+      overlay 0.22s allow-discrete,
+      display 0.22s allow-discrete;
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+
+  dialog.birds-modal[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    dialog.birds-modal[open] {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+  }
+}
+
+/* High-contrast focus ring across /birds interactive controls */
+.birds-page :where(a, button, input, select, [tabindex="0"]):focus-visible {
+  outline: 2px solid #c78d3e;
+  outline-offset: 2px;
+}
+
+/* Sortable, keyboard-scrollable responsive table */
+.birds-table-wrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  border-radius: 1rem;
+  border: 1px solid #c8dcdd;
+  background: #ffffff;
+}
+
+.birds-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  min-inline-size: 46rem;
+}
+
+.birds-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: #e6f0f1;
+  border-bottom: 1px solid #c8dcdd;
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #36525e;
+}
+
+.birds-table thead th:not(:has(> button)) {
+  padding: 0.85rem 0.9rem;
+}
+
+.birds-table thead th:has(> button) {
+  padding: 0;
+}
+
+.birds-table thead th > button {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-block-size: 44px;
+  padding: 0.75rem 0.9rem;
+  text-align: left;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.birds-table thead th > button:hover {
+  background: #d5e6e8;
+  color: #0a222e;
+}
+
+.birds-table thead th[aria-sort] > button {
+  color: #0a222e;
+}
+
+.birds-table thead th[aria-sort="ascending"] .sort-indicator::after {
+  content: "▲";
+}
+
+.birds-table thead th[aria-sort="descending"] .sort-indicator::after {
+  content: "▼";
+}
+
+.birds-table thead th:not([aria-sort]) .sort-indicator::after {
+  content: "⇅";
+  opacity: 0.48;
+}
+
+/* Scroll-driven animations & ambient nautical motion (Modern Web Guidance) */
+[data-reveal] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .birds-card-lift {
+    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  }
+  .birds-card-lift:hover {
+    transform: translateY(-3px);
+  }
+
+  /* Native CSS scroll-driven tide-line progress bar */
+  .nr-scroll-progress {
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+  }
+  @supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+    @keyframes nr-tide-progress {
+      from {
+        transform: scaleX(0);
+      }
+      to {
+        transform: scaleX(1);
+      }
+    }
+    .nr-scroll-progress {
+      animation: nr-tide-progress auto linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+
+  /* Scroll-triggered reveals (compositor-only opacity + transform) */
+  .nr-motion-ready [data-reveal] {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.988);
+    transition:
+      opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .nr-motion-ready [data-reveal="left"] {
+    transform: translate3d(-20px, 0, 0);
+  }
+  .nr-motion-ready [data-reveal="right"] {
+    transform: translate3d(20px, 0, 0);
+  }
+  @media (max-width: 639px) {
+    .nr-motion-ready [data-reveal="left"],
+    .nr-motion-ready [data-reveal="right"] {
+      transform: translate3d(0, 20px, 0);
+    }
+  }
+  .nr-motion-ready [data-reveal].is-visible {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  /* Subtle brass compass drift on hero chart */
+  @keyframes nr-compass-drift {
+    0%,
+    100% {
+      transform: rotate(-3deg);
+    }
+    50% {
+      transform: rotate(3deg);
+    }
+  }
+  .nr-compass-drift {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: nr-compass-drift 14s ease-in-out infinite;
+  }
+
+  /* Acoustic sonar/tide pulse rings for Night Shift radar */
+  @keyframes nr-tide-ring {
+    0% {
+      transform: scale(0.62);
+      opacity: 0.72;
+    }
+    100% {
+      transform: scale(2.8);
+      opacity: 0;
+    }
+  }
+  .nr-tide-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: nr-tide-ring 5.4s ease-out infinite;
+  }
+  .nr-tide-ring:nth-child(2) {
+    animation-delay: 1.8s;
+  }
+  .nr-tide-ring:nth-child(3) {
+    animation-delay: 3.6s;
+  }
+
+  .map-parallax {
+    will-change: transform;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* Touch targets on coarse pointers */
+@media (pointer: coarse) {
+  .birds-touch-target {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+
+/* Hide scrollbars cleanly on horizontal pill nav */
+.nr-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.nr-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Defer off-screen layout/paint for the 174-row Field Guide table */
+#field-guide {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 1200px;
+}
